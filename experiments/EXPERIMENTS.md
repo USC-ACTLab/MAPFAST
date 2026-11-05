@@ -11,6 +11,8 @@ What changed between rounds (datasets, models, losses) and the results. Logs and
 | [round_3/](round_3/) | 300 s, up to 500 agents; MAPFAST-GNN |
 | [round_4/](round_4/) | MAPFAST-GNN on full-resolution graphs with agent nodes, runtime loss |
 | [round_5/](round_5/) | Ten solvers (bcp1, lazycbs), MAPFASTv2 retrained, MAPFAST-GNN with 5-fold cross-validation |
+| [round_6/](round_6/) | MAPFAST-GNN without the fallback rule |
+| [round_7/](round_7/) | MAPFAST-GNN losses (soft labels, censored runtime), folds grouped by scenario/map, faster inference |
 | [headroom/](headroom/) | Where the oracle saves time over always-bcp2 (`tools/headroom.py`) |
 | [gnn_sweep/](gnn_sweep/) | MAPFAST-GNN hyperparameter sweeps, one folder per dataset |
 | [gnn_sweep/gnn_architecture/](gnn_sweep/gnn_architecture/) | MAPFAST-GNN architecture figures: round 3's (image only) and the `paths` model's (TikZ source, `gen.py`) |
@@ -148,5 +150,39 @@ Results (same 1,647 test instances):
 ## Round 6: MAPFAST-GNN without the fallback rule
 
 Change from round 5: always pick the top output (threshold 0) instead of keeping bcp2 unless the top pick wins by a validated margin. The fallback only affects selection and test picks, so round 5's networks are reused (`train_gnn.py --no-fallback` on their per-fold outputs) and only the epoch is reselected. Round 5's `paths` model already chose threshold 0, so only `ends` (0.25) and the cross-entropy configurations can change.
+
+Results: _to fill in_.
+
+## Round 7: losses, grouped folds, faster inference
+
+Changes from round 5 (same `ten-solvers` dataset, split and 5 folds):
+
+- **Losses**, each with `ends` and `paths` (8 configurations):
+  - `soft`: cross-entropy against soft labels ∝ (1 + seconds)^−10, so near-ties (most wins are < 0.05 s, within timing noise) share the label instead of flipping it.
+  - `censored` (Tobit): Gaussian likelihood of log(1 + seconds) with a predicted spread per solver; a timeout counts as P(> 300 s). Picks the lowest expected seconds capped at 300 s, so a solver that may time out is ranked by its expected cost.
+  - `runtime` (round 5's) and `ce` as controls.
+- **No fallback rule:** a pick is always the model's top output; it picks bcp2 only when it ranks bcp2 first. Validation only chooses the epoch and configuration.
+- **Grouped folds:** random instance splits put other agent counts of the same scenario file (sharing their first agents) and the same maps in training. `paths`/`runtime` is retrained with folds grouped by scenario file and by map; its out-of-fold speedup estimates the gain on unseen scenarios and maps.
+- **Selection time counts.** Every model's total runtime now includes its selector's wall-clock time on every instance: reading the map and scenario, shortest paths, features (the CNN: its image) and every network of the ensemble, plus start-up spread over the instances. `tools/latency.py` times it like the solver benchmark (12 instances at once on 12 cores, one thread each), so the solver runs need not be repeated. Rounds 1–6 left it out.
+  - **Networks:** the test picks of all five fold networks or of the first only (one forward pass; the out-of-fold validation is already single-network).
+- **Faster inference, same predictions:**
+  - Shortest paths by breadth-first search in scipy instead of A* in Python (graphs rebuilt: ties between equal paths differ).
+  - Cells further than depth + 1 hops from every start, goal and path cell are left out: with mean aggregation they all have the same embedding, which the pooling adds back (closer to a float64 run than before: 9e-6 vs 2e-4).
+  - Each relation's weights only on the (relation, node) pairs that exist, via one sparse product and in-place sums, instead of a dense buffer of 7 × nodes rows.
+
+  Selection time of one instance on a local CPU, one thread, `paths` edges (seconds: graph + networks):
+
+  | Instance | Round 5 (5 networks) | Now (5 networks) | Now (1 network) |
+  | --- | --- | --- | --- |
+  | orz900d, 10 agents | 0.75 + 14.82 | 0.05 + 0.97 | 0.05 + 0.19 |
+  | Berlin_1_256, 50 agents | 0.17 + 6.34 | 0.04 + 1.04 | 0.04 + 0.21 |
+  | den520d, 300 agents | 1.15 + 3.48 | 0.13 + 1.23 | 0.13 + 0.25 |
+  | Berlin_1_256, 500 agents | 2.03 + 7.67 | 0.40 + 2.29 | 0.40 + 0.46 |
+  | warehouse-20-40-10-2-2, 300 agents | 0.15 + 4.94 | 0.16 + 1.86 | 0.16 + 0.37 |
+  | orz900d, 200 agents | 16.28 + 21.60 | 0.36 + 5.11 | 0.36 + 1.02 |
+
+  Round 5's selector took 5–38 s on such instances, so its saving over always-bcp2 (29 min on the test set) may not survive counting it.
+- **Smaller network:** `paths`/`runtime` at width 64, depth 3 (about a fifth of the dense compute).
+- **Unoptimized against optimized:** round 5's `paths`/`runtime` model with round 5's pipeline (timed from commit `1c0f1b91f`), the same configuration retrained with the new one, and the small network, each with five networks or one; MAPFASTv2 with its CNN's time.
 
 Results: _to fill in_.

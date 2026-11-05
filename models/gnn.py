@@ -20,7 +20,7 @@ class GraphLayer(nn.Module):
 		if kind not in KINDS:
 			raise ValueError('unknown layer {} (one of {})'.format(kind, ', '.join(KINDS)))
 		self.kind = kind
-		# all W_r as one matrix over the concatenated per-relation aggregates
+		# all W_r as one matrix, W_r its column block r
 		self.neighbour_linear = nn.Linear(len(RELATIONS) * dim, dim, bias=False)
 		if kind == 'sage':
 			self.self_linear = nn.Linear(dim, dim)
@@ -28,15 +28,28 @@ class GraphLayer(nn.Module):
 			self.eps = nn.Parameter(torch.zeros(1))
 			self.mlp = nn.Sequential(nn.Linear(dim, dim), nn.ReLU(), nn.Linear(dim, dim))
 
-	def forward(self, h, edge_index, slot, degree):
-		'''slot: target * len(RELATIONS) + relation per edge; degree: edges per slot.'''
-		neighbours = torch.zeros(len(h) * len(RELATIONS), h.shape[1], device=h.device).index_add_(0, slot, h[edge_index[0]])
-		if self.kind == 'sage':
-			neighbours = neighbours / degree.clamp(min=1).unsqueeze(1)
-		neighbours = self.neighbour_linear(neighbours.view(len(h), -1))
-		if self.kind == 'sage':
-			return self.self_linear(h) + neighbours
-		return self.mlp((1 + self.eps) * h + neighbours)
+	def forward(self, h, adjacency, target, bounds):
+		'''adjacency: (relation, target) rows x nodes, row r of relation k in bounds[k]:bounds[k + 1], node target[r].'''
+		dim = h.shape[1]
+		aggregates = torch.sparse.mm(adjacency, h)
+		out = self.self_linear(h) if self.kind == 'sage' else (1 + self.eps) * h
+		# W_k only on the rows that have relation k: a fraction of the nodes for every relation but cell-cell
+		for k, (lo, hi) in enumerate(zip(bounds, bounds[1:])):
+			if hi > lo:
+				out.index_add_(0, target[lo:hi], aggregates[lo:hi] @ self.neighbour_linear.weight[:, k * dim:(k + 1) * dim].T)
+		return out if self.kind == 'sage' else self.mlp(out)
+
+	def far(self, h):
+		'''sage on a cell whose neighbours all have its embedding h and that has no agents.'''
+		return self.self_linear(h) + h @ self.neighbour_linear.weight[:, :len(h)].T
+
+def relations(edge_index, edge_type, nodes, mean):
+	'''Sparse adjacency from (relation, target) rows to source nodes (weights 1 / degree if mean), row targets, bounds.'''
+	present, row, count = torch.unique(edge_type * nodes + edge_index[1], return_inverse=True, return_counts=True)
+	weight = 1 / count[row].float() if mean else torch.ones(len(row), device=row.device)
+	adjacency = torch.sparse_coo_tensor(torch.stack([row, edge_index[0]]), weight, (len(present), nodes)).coalesce()
+	bounds = torch.searchsorted(present, torch.arange(len(RELATIONS) + 1, device=present.device) * nodes).tolist()
+	return adjacency, present % nodes, bounds
 
 class SolverGNN(nn.Module):
 	'''Residual message passing -> mean/max pool of cells and of agents + global features -> MLP, one output per solver.'''
@@ -49,19 +62,28 @@ class SolverGNN(nn.Module):
 		self.head = nn.Sequential(
 			nn.Linear(4 * hidden + global_dim, hidden), nn.ReLU(), nn.Dropout(dropout), nn.Linear(hidden, solvers))
 
-	def forward(self, x, edge_index, edge_type, batch, kind, glob, graphs):
-		slot = edge_index[1] * len(RELATIONS) + edge_type
-		degree = torch.zeros(len(x) * len(RELATIONS), device=x.device).index_add_(0, slot, torch.ones(len(slot), device=x.device))
+	def forward(self, x, edge_index, edge_type, batch, kind, glob, far, graphs):
+		graph = relations(edge_index, edge_type, len(x), self.layers[0].kind == 'sage')
 		h = F.relu(self.encode(x))
 		for layer, norm in zip(self.layers, self.norms):
-			h = h + self.dropout(F.relu(norm(layer(h, edge_index, slot, degree))))
+			h = h + self.dropout(F.relu(norm(layer(h, *graph))))
 
 		# group 2g: graph g's cells, 2g + 1: its agents
 		group = 2 * batch + kind
 		counts = torch.zeros(2 * graphs, device=x.device).index_add_(0, group, torch.ones(len(group), device=x.device))
-		mean = torch.zeros(2 * graphs, h.shape[1], device=x.device).index_add_(0, group, h) / counts.clamp(min=1).unsqueeze(1)
+		sums = torch.zeros(2 * graphs, h.shape[1], device=x.device).index_add_(0, group, h)
 		index = group.unsqueeze(1).expand_as(h)
 		maximum = torch.full((2 * graphs, h.shape[1]), float('-inf'), device=x.device).scatter_reduce(0, index, h, 'amax')
+		if far.any():
+			# collate's left-out cells all have one embedding: a cell without agents among such cells, layer by layer
+			cell = F.relu(self.encode.bias)
+			for layer, norm in zip(self.layers, self.norms):
+				cell = cell + F.relu(norm(layer.far(cell)))
+			far = F.pad(far.unsqueeze(1), (0, 1)).view(-1, 1)
+			counts = counts + far.squeeze(1)
+			sums = sums + far * cell
+			maximum = torch.where(far > 0, torch.maximum(maximum, cell), maximum)
+		mean = sums / counts.clamp(min=1).unsqueeze(1)
 		maximum = maximum.masked_fill(counts.unsqueeze(1) == 0, 0)
 		return self.head(torch.cat([mean.view(graphs, -1), maximum.view(graphs, -1), glob], dim=1))
 
@@ -69,12 +91,14 @@ def graph_size(name, graphs):
 	g = graphs['instances'][name]
 	return graphs['maps'][graphs['scenarios'][g['scenario']]['map']]['cells'] + g['agents']
 
-def collate(names, graphs, device, global_stats=None, paths=False):
+def collate(names, graphs, device, global_stats=None, paths=False, reach=None):
 	'''
 	Batches instances of a build_graphs.py file, computing node features. global_stats: (mean, std) of the global
-	features. Returns tensors (x, edge_index, edge_type, batch, kind (0 cell, 1 agent), glob).
+	features. reach (sage, layers + 1): leave out the cells further than that from every start, goal and path cell;
+	their embeddings are all equal, so SolverGNN adds them back exactly. Returns tensors (x, edge_index, edge_type,
+	batch, kind (0 cell, 1 agent), glob, far: cells left out per graph).
 	'''
-	xs, edges, types, batch, kind = [], [], [], [], []
+	xs, edges, types, batch, kind, far = [], [], [], [], [], []
 	base = 0
 	for i, name in enumerate(names):
 		g = graphs['instances'][name]
@@ -96,23 +120,36 @@ def collate(names, graphs, device, global_stats=None, paths=False):
 		x[cells:, 4] = np.log1p(np.maximum(cells_on_path - 1, 0))
 		x[cells:, 5] = s['detour'][:n]
 		x[cells:, 6] = np.log1p(overlap)
+		keep = np.ones(cells + n, dtype=bool)
+		if reach is not None:
+			source, target = m['edges']
+			# isolated cells have no neighbours to average, so they are kept
+			keep[:cells] = np.bincount(source, minlength=cells) == 0
+			keep[path_cells] = keep[s['start'][:n]] = keep[s['goal'][:n]] = True
+			for _ in range(reach):
+				keep[target[keep[source]]] = True
+		node = np.cumsum(keep) - 1
+		cell_edges = m['edges'][:, keep[m['edges'][0]] & keep[m['edges'][1]]]
 		agents = np.arange(cells, cells + n)
 		links = [(s['start'][:n], agents, 1), (s['goal'][:n], agents, 3)]
 		if paths:
 			links.append((path_cells, np.repeat(agents, cells_on_path), 5))
-		edges.append(m['edges'] + base)
-		types.append(np.zeros(m['edges'].shape[1], dtype=np.int64))
+		edges.append(node[cell_edges] + base)
+		types.append(np.zeros(cell_edges.shape[1], dtype=np.int64))
 		for cell, agent, relation in links:
-			edges += [np.stack([cell, agent]) + base, np.stack([agent, cell]) + base]
+			edges += [node[np.stack([cell, agent])] + base, node[np.stack([agent, cell])] + base]
 			types += [np.full(len(cell), relation), np.full(len(cell), relation + 1)]
-		xs.append(x)
-		batch.append(np.full(cells + n, i))
-		kind.append(np.repeat([0, 1], [cells, n]))
-		base += cells + n
+		nodes = int(keep.sum())
+		xs.append(x[keep])
+		batch.append(np.full(nodes, i))
+		kind.append(np.repeat([0, 1], [nodes - n, n]))
+		far.append(cells + n - nodes)
+		base += nodes
 
 	glob = np.stack([graphs['instances'][n]['glob'] for n in names]).astype(np.float32)
 	if global_stats is not None:
 		glob = (glob - global_stats[0]) / global_stats[1]
 	tensor = lambda a, dtype: torch.from_numpy(np.ascontiguousarray(a)).to(device=device, dtype=dtype)
 	return (tensor(np.concatenate(xs), torch.float32), tensor(np.concatenate(edges, axis=1), torch.long),
-			tensor(np.concatenate(types), torch.long), tensor(np.concatenate(batch), torch.long), tensor(np.concatenate(kind), torch.long), tensor(glob, torch.float32))
+			tensor(np.concatenate(types), torch.long), tensor(np.concatenate(batch), torch.long), tensor(np.concatenate(kind), torch.long), tensor(glob, torch.float32),
+			tensor(np.array(far), torch.float32))

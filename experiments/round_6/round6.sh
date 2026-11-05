@@ -8,8 +8,8 @@
 #SBATCH --mail-user=milan_capoor@brown.edu
 # Round 6: round 5's MAPFAST-GNN networks without the fallback rule (always the top output). One-off. From MAPFAST:
 #   mkdir -p experiments/round_6/logs && sbatch experiments/round_6/round6.sh
-# The fallback only acts on selection and test picks, so no network is retrained: train_gnn.py reuses round 5's
-# per-fold outputs and only reselects the epoch with threshold 0 (CPU, minutes).
+# The fallback only acts on selection and test picks, so no network is retrained: train_gnn.py (which has no fallback
+# since round 7) reuses round 5's per-fold outputs and only reselects the epoch (CPU, minutes).
 
 set -eo pipefail
 cd ~/MAPFASTv2
@@ -19,18 +19,17 @@ OLD=experiments/round_5/gnn_sweep
 SWEEP=experiments/round_6/gnn_sweep
 
 for config in "$OLD"/*/; do
-	mkdir -p "$SWEEP/$(basename "$config")"
-	cp "$config"/fold*of5.npz "$SWEEP/$(basename "$config")/"
-done
-for i in $(seq 0 $(($(python models/train_gnn.py list) - 1))); do
-	python -u models/train_gnn.py train $D --config-index $i --out $SWEEP --folds 5 --no-fallback
+	name=$(basename "$config")
+	mkdir -p "$SWEEP/$name"
+	cp "$config"/fold*of5.npz "$SWEEP/$name/"
+	python -u models/train_gnn.py train $D --config-index $name --out $SWEEP --folds 5 --rescore
 done
 
 declare -A best
 for edges in ends paths; do
 	python tools/derive_dataset.py $D --name ${D#datasets/}/gnn-$edges-no-fallback
 	best[$edges]=$(python models/train_gnn.py select $SWEEP --where edges=$edges --dataset-out $D/gnn-$edges-no-fallback |
-		tee /dev/stderr | sed -n 's/^Best: \([^ ]*\).*/\1/p')
+		tee -a /dev/stderr | sed -n 's/^Best: \([^ ]*\).*/\1/p')
 done
 
 python tools/plots.py \

@@ -31,7 +31,7 @@ if ! [ -f "$VENV/bin/activate" ] || ! "$VENV/bin/python" -c "import torch, torch
 	"$VENV/bin/pip" install --no-cache-dir torch torchvision --index-url "$TORCH_INDEX"
 	"$VENV/bin/pip" install --no-cache-dir numpy pillow
 fi
-"$VENV/bin/python" -c "import matplotlib" 2>/dev/null || "$VENV/bin/pip" install --no-cache-dir matplotlib
+"$VENV/bin/python" -c "import matplotlib, scipy" 2>/dev/null || "$VENV/bin/pip" install --no-cache-dir matplotlib scipy
 
 source "$VENV/bin/activate"
 

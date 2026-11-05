@@ -33,7 +33,8 @@ def load_map(map_file):
 		lines = f.read().splitlines()
 	height = int(lines[1].split()[1])
 	width = int(lines[2].split()[1])
-	return np.array([[c in '@TO' for c in row[:width]] for row in lines[4:4 + height]])
+	grid = np.frombuffer(''.join(row[:width] for row in lines[4:4 + height]).encode(), dtype=np.uint8).reshape(height, width)
+	return np.isin(grid, np.frombuffer(b'@TO', dtype=np.uint8))
 
 def load_scenario(scen_file):
 	'''(start, goal) of every agent, in file order.'''

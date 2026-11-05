@@ -13,8 +13,10 @@ import sys
 from multiprocessing import Pool
 
 import numpy as np
+from scipy.sparse import csr_matrix
+from scipy.sparse.csgraph import breadth_first_order
 
-from movingai import agent_count, load_map, load_scenario, map_name, scen_name, shortest_path
+from movingai import agent_count, load_map, load_scenario, map_name, scen_name
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'models'))
 from utils import read_config, read_json
@@ -32,12 +34,22 @@ def cell_graph(obstacles):
 	targets = np.concatenate([b[(a >= 0) & (b >= 0)] for a, b in pairs])
 	return node, np.stack([np.concatenate([sources, targets]), np.concatenate([targets, sources])]).astype(np.int32)
 
+def shortest_path(adjacency, start, goal):
+	'''Cells of a shortest start-goal path, by breadth-first search from the goal (in C, unlike movingai's A*).'''
+	_, parent = breadth_first_order(adjacency, goal, return_predecessors=True)
+	path = [start]
+	while parent[path[-1]] >= 0:
+		path.append(parent[path[-1]])
+	return np.array(path)
+
 def build_scenario(task):
 	'''Returns (map graph, scenario paths, {instance: {'scenario', 'agents', 'glob'}}) of one scenario file.'''
 	map_file, scen_file, instances = task
 	obstacles = load_map(map_file)
 	height, width = obstacles.shape
 	node, edges = cell_graph(obstacles)
+	cells = len(node[node >= 0])
+	adjacency = csr_matrix((np.ones(edges.shape[1], dtype=np.int8), (edges[0], edges[1])), shape=(cells, cells))
 	agents = load_scenario(scen_file)
 	n_max = max(agent_count(i) for i in instances)
 	if n_max > len(agents):
@@ -45,9 +57,8 @@ def build_scenario(task):
 
 	paths, lengths, detour = [], [], []
 	for start, goal in agents[:n_max]:
-		path = np.array(shortest_path(obstacles, start, goal), dtype=np.int64).reshape(-1, 2)
-		paths.append(node[path[:, 0], path[:, 1]])
-		lengths.append(max(len(path) - 1, 0))
+		paths.append(shortest_path(adjacency, node[start[0], start[1]], node[goal[0], goal[1]]))
+		lengths.append(len(paths[-1]) - 1)
 		detour.append(lengths[-1] / max(abs(start[0] - goal[0]) + abs(start[1] - goal[1]), 1))
 	scenario = {
 		'map': map_name(instances[0]),
@@ -58,7 +69,6 @@ def build_scenario(task):
 		'detour': np.array(detour, dtype=np.float32),
 	}
 
-	cells = len(node[node >= 0])
 	graphs = {}
 	for instance in instances:
 		n = agent_count(instance)

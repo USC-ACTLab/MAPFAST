@@ -1,6 +1,7 @@
 '''
 Score table and loss/runtime/confusion graphs of one model (-C DATASET --log LOG), or a comparison of several
-(--run NAME DATASET LOG ...) under a common time limit.
+(--run NAME DATASET LOG [LATENCY] ...) under a common time limit. A model's runtime includes its selector's seconds:
+from its predictions ('seconds', MAPFAST-GNN) or a tools/latency.py file.
 '''
 import argparse
 import json
@@ -99,14 +100,14 @@ def selections(yaml_details, predictions, mapping):
 	picks['Oracle'] = [yaml_details[k]['SOLVER'] for k in keys]
 	return keys, picks
 
-def scores(yaml_details, keys, picks, timeout):
-	'''{selector: (accuracy, coverage, total minutes)}; unsolved costs `timeout`.'''
+def scores(yaml_details, keys, picks, timeout, selector=()):
+	'''{selector: (accuracy, coverage, total minutes)}; unsolved costs `timeout`; `selector`: the model's seconds per key.'''
 	result = {}
 	for name, chosen in picks.items():
 		fastest = [yaml_details[k]['SOLVER'] == s for k, s in zip(keys, chosen)]
 		times = [yaml_details[k][s] for k, s in zip(keys, chosen)]
 		result[name] = (np.mean(fastest), np.mean([t != -1 for t in times]),
-						sum(timeout if t == -1 else t for t in times) / 60)
+						(sum(timeout if t == -1 else t for t in times) + (sum(selector) if name == 'Model' else 0)) / 60)
 	return result
 
 def print_scores(result, timeout):
@@ -115,20 +116,20 @@ def print_scores(result, timeout):
 		print('{:<24} {:>9.1%} {:>9.1%} {:>14.1f}'.format(name, *result[name]))
 	print('(an unsolved instance counts {:g} s)'.format(timeout))
 
-def plot_bars(bars, emphasis, timeout, title, out):
-	'''Total runtime bars, slowest on top; `emphasis` maps the highlighted bars to their colors.'''
+def plot_bars(bars, emphasis, timeout, title, out, notes={}):
+	'''Total runtime bars, slowest on top; `emphasis` maps the highlighted bars to their colors, `notes` to label suffixes.'''
 	names = sorted(bars, key=bars.get, reverse=True)
 	fig, ax = plt.subplots(figsize=(8, 0.4 * len(names) + 1.5))
 	ax.barh(names, [bars[n] for n in names], 0.7, color=[emphasis.get(n, NEUTRAL) for n in names])
 	for i, n in enumerate(names):
-		ax.annotate('{:.1f}'.format(bars[n]), (bars[n], i), xytext=(4, 0), textcoords='offset points',
+		ax.annotate('{:.1f}{}'.format(bars[n], notes.get(n, '')), (bars[n], i), xytext=(4, 0), textcoords='offset points',
 					va='center', color=TEXT if n in emphasis else TEXT_2)
 	for label in ax.get_yticklabels():
 		if label.get_text() in emphasis:
 			label.set_fontweight('bold')
 			label.set_color(TEXT)
 	ax.grid(axis='y', visible=False)
-	ax.set_xlim(right=max(bars.values()) * 1.12)
+	ax.set_xlim(right=max(bars.values()) * (1.3 if notes else 1.12))
 	ax.set_xlabel('Total runtime on the test set (minutes; an unsolved instance counts {:g} s)'.format(timeout))
 	ax.set_title(title)
 	save(fig, out)
@@ -181,9 +182,9 @@ def plot_confusion(keys, picks, mapping, out, title='Predicted against actual fa
 	ax.set_title('{} ({:.1%} right overall)'.format(title, counts.trace() / max(counts.sum(), 1)))
 	save(fig, out)
 
-def load_run(config_path):
-	'''A dataset's predictions and scores, or None before main.py -T 0.'''
-	from utils import read_config
+def load_run(config_path, latency=None):
+	'''A dataset's predictions and scores, or None before main.py -T 0. latency: a tools/latency.py file for the model.'''
+	from utils import read_config, selector_seconds
 	config = read_config(config_path)
 	if not os.path.exists(config['prediction_output']):
 		print('no predictions at', config['prediction_output'], '- run main.py -T 0 first')
@@ -193,7 +194,9 @@ def load_run(config_path):
 		with open(config[name]) as f:
 			run[name] = json.load(f)
 	run['keys'], run['picks'] = selections(run['yaml_details'], run['prediction_output'], run['mapping'])
-	run['result'] = scores(run['yaml_details'], run['keys'], run['picks'], run['timeout'])
+	measured = selector_seconds(latency) if latency else {}
+	run['selector'] = [p.get('seconds', measured.get(k, 0.)) for k, p in zip(run['keys'], run['prediction_output'].values())]
+	run['result'] = scores(run['yaml_details'], run['keys'], run['picks'], run['timeout'], run['selector'])
 	return run
 
 def apply_time_limit(run, limit):
@@ -204,8 +207,9 @@ def apply_time_limit(run, limit):
 	keep = [i for i, k in enumerate(run['keys']) if yaml_details[k][yaml_details[k]['SOLVER']] != -1]
 	keys = [run['keys'][i] for i in keep]
 	picks = {name: [chosen[i] for i in keep] for name, chosen in run['picks'].items()}
-	return {**run, 'yaml_details': yaml_details, 'keys': keys, 'picks': picks, 'timeout': limit,
-			'result': scores(yaml_details, keys, picks, limit), 'dropped': len(run['keys']) - len(keys)}
+	selector = [run['selector'][i] for i in keep]
+	return {**run, 'yaml_details': yaml_details, 'keys': keys, 'picks': picks, 'timeout': limit, 'selector': selector,
+			'result': scores(yaml_details, keys, picks, limit, selector), 'dropped': len(run['keys']) - len(keys)}
 
 def plot_comparison(runs, output, limit=None):
 	'''compare_loss.png, compare_total_runtime.png, compare_solved.png and confusion_<name>.png for `runs`: (name, color, run or None, log or None).'''
@@ -239,11 +243,14 @@ def plot_total_runtime(tested, limit, out):
 		print('warning: the runs have different test sets, so', out, 'compares runtimes over different instances')
 	bars = {}
 	emphasis = {}
+	notes = {}
 	portfolios = []
 	solvers = {}
 	for name, color, run in tested:
 		result = run['result']
 		bars[name], emphasis[name] = result['Model'][2], color
+		if any(run['selector']):
+			notes[name] = ' (selector {:.1f})'.format(sum(run['selector']) / 60)
 		portfolio = sorted(run['mapping'])
 		if portfolio not in portfolios:
 			portfolios.append(portfolio)
@@ -254,7 +261,7 @@ def plot_total_runtime(tested, limit, out):
 	for s, minutes in solvers.items():
 		bars.setdefault(s, minutes)
 
-	plot_bars(bars, emphasis, limit, 'Total runtime: models against single solvers and the oracles', out)
+	plot_bars(bars, emphasis, limit, 'Total runtime: models (with their selection time) against single solvers and the oracles', out, notes)
 
 def plot_solved(tested, limit, out, bins=7):
 	'''Share of the test instances each model (solid) and solver (dashed) solves against agent count (in bins of equal size), by map family.'''
@@ -309,23 +316,25 @@ if __name__ == '__main__':
 	parser = argparse.ArgumentParser()
 	parser.add_argument('-C', '--config', default='datasets/mapfast_paper/four-solvers', help='Give the dataset folder, or the location of its config.json file')
 	parser.add_argument('--log', default=None, help='Slurm log of the training run (logs/<name>_<jobid>.out), for the loss graph')
-	parser.add_argument('--run', nargs=3, action='append', metavar=('NAME', 'DATASET', 'LOG'),
-						help='Compare several models on the same graphs instead: a name, its dataset folder and its training log (from main.py, or a GNN configuration\'s results.json; none to skip). Repeat for each model.')
+	parser.add_argument('--run', nargs='+', action='append', metavar='NAME DATASET LOG [LATENCY]',
+						help='Compare several models on the same graphs instead: a name, its dataset folder, its training log (from main.py, or a GNN configuration\'s results.json; none to skip) and optionally its tools/latency.py file. Repeat for each model.')
 	parser.add_argument('--timeout', type=float, default=None,
 						help='With --run: time limit in seconds to evaluate every model under (default: the smallest timeout of the runs\' configs)')
 	parser.add_argument('-o', '--output', default=None, help='Folder to write the graphs to (default: logs/<name>_<jobid>_plots for --log logs/<name>_<jobid>.out, else logs/<dataset>_plots; logs/<name>_vs_<name>_plots with --run)')
 	args = parser.parse_args()
 
 	if args.run:
-		output = args.output or os.path.join('logs', '_vs_'.join(name for name, _, _ in args.run) + '_plots')
+		if any(len(r) not in (3, 4) for r in args.run):
+			parser.error('--run takes NAME DATASET LOG [LATENCY]')
+		output = args.output or os.path.join('logs', '_vs_'.join(r[0] for r in args.run) + '_plots')
 		os.makedirs(output, exist_ok=True)
 		colors = [SERIES_1, SERIES_2, SERIES_3, SERIES_4, SERIES_5, SERIES_6, SERIES_7, SERIES_8]
 		if len(args.run) > len(colors):
 			raise SystemExit('at most {} runs can be compared'.format(len(colors)))
 		runs = []
-		for (name, dataset, log_file), color in zip(args.run, colors):
+		for (name, dataset, log_file, *latency), color in zip(args.run, colors):
 			log = read_training_log(log_file) if os.path.exists(log_file) else None
-			runs.append((name, color, load_run(dataset), log))
+			runs.append((name, color, load_run(dataset, *latency), log))
 		# the strictest time limit of the runs
 		tested = [r[2] for r in runs if r[2]]
 		limit = args.timeout or (min(r['timeout'] for r in tested) if tested else None)

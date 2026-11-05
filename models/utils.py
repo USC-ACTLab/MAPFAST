@@ -12,6 +12,12 @@ def read_json(file):
 	with open(file) as f:
 		return json.load(f)
 
+def selector_seconds(latency_file, networks=None):
+	'''{instance: seconds} of a tools/latency.py file: encoding, the first `networks` (default all) networks, start-up share.'''
+	latency = read_json(latency_file)
+	share = latency['startup'] / len(latency['instances'])
+	return {n: t[0] + sum(t[1:][:networks]) + share for n, t in latency['instances'].items()}
+
 CONFIG_PATHS = ('yaml_details', 'agent_details', 'map_details', 'input_location', 'model_loc', 'prediction_output')
 
 def read_config(path):

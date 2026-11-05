@@ -8,7 +8,7 @@ Picks the fastest Multi-Agent Path Finding (MAPF) solver for a problem instance.
 |---|---|
 | MAPFAST | The paper's CNN, on `bcp2`, `cbs`, `cbsh2_rtc`, `reloc` (its BCP, CBS, CBSH and SAT) |
 | MAPFASTv2 | The same network, on every solver below but `mapf_prioritized_sipp` |
-| MAPFAST-GNN | A graph neural network on the map's grid graph, trained on the seconds a pick loses and falling back to the default solver unless confident; MAPFASTv2's portfolio |
+| MAPFAST-GNN | A graph neural network on the map's free cells and the agents (linked to their start, goal and shortest-path cells), predicting each solver's runtime; MAPFASTv2's portfolio |
 | Baseline | a general-purpose model, TypeSafe AI's [Jev](https://docs.typesafe.ai/), given the same choice |
 
 The solvers come from these libraries, built and benchmarked by the MAPF Benchmarking repository (all forks with small changes):
@@ -31,7 +31,7 @@ Results and the history of each experiment are in [experiments/EXPERIMENTS.md](e
 | Folder | Contents |
 |---|---|
 | `models/` | `MAPFAST.py` and `utils.py` (model), `main.py` (train/test), `jev_baseline.py` (Jev baseline), `gnn.py` and `train_gnn.py` (GNN selector) |
-| `tools/` | `benchmark_dataset.py`, `derive_dataset.py` (build datasets), `build_graphs.py` (GNN graphs), `plots.py` (evaluate), `headroom.py` (where the oracle saves time over the best single solver), `movingai.py` (MovingAI files and instance names) |
+| `tools/` | `benchmark_dataset.py`, `derive_dataset.py` (build datasets), `build_graphs.py` (GNN graphs), `plots.py` (evaluate), `latency.py` (a selector's time per instance, GNN or CNN, counted in every total runtime), `headroom.py` (where the oracle saves time over the best single solver), `movingai.py` (MovingAI files and instance names) |
 | `scripts/` | Slurm jobs: `generate_benchmark.sh`, `train.sh`, `compare.sh`, `sweep_gnn.sh` |
 | `datasets/` | `<benchmark>/<portfolio>/[<variant>/]`, e.g. `movingai_10-500-agents_300s/ten-solvers/gnn`: `config.json`, solver times, agents, maps and images |
 | `experiments/` | Logs, graphs and predictions of each round |
