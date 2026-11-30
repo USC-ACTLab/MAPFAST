@@ -6,6 +6,7 @@
 #   CALIBRATION_JOB=<id> SELECTOR_JOB=<id> bash experiments/round_8/round8.sh improve    # PID+, its ablations, full ID,
 #       dynamic LayeredMAPF, calibrated probabilities, the selector on sub-instances; then merges and reports again
 #   SELECTOR_JOB=<id> AFTER=<ids> bash experiments/round_8/round8.sh calibration    # calibration (and its fit) again
+#   SELECTOR_JOB=<id> TASKS=0-9 bash experiments/round_8/round8.sh improved           # some improvement tasks again
 # Instances: the test split plus 200 unsolved instances of 250-500 agents. Calibration starts at once; the methods
 # (tools/decompose.py, run by tools/decomposition_experiment.py) wait for the selector; a last job merges and reports.
 set -eo pipefail
@@ -41,6 +42,16 @@ submit_corrected() {
 		-o "$LOGS/%x_%a.out" -e "$LOGS/%x_%a.err" --open-mode=append --nodes=1 --cpus-per-task=12 --mem=96G --time=4:00:00 \
 		--wrap "$setup && $EXPERIMENT run $OUT $COMMON --selector $SELECTOR --epoch $EPOCH --workers 12 --tag _corrected \
 		--methods pid_corrected --main none --option correction $OUT/npc_correction.json --shard \$SLURM_ARRAY_TASK_ID --shards 10"
+}
+
+# PID+, Standley's full ID and dynamic LayeredMAPF everywhere; PID+'s components on the ablation instances; $1: the
+# array's tasks (of SHARDS); prints its id
+submit_improved() {
+	sbatch --parsable -J round8_improved ${SELECTOR_JOB:+--dependency=afterok:$SELECTOR_JOB} --array=$1 -o "$LOGS/%x_%a.out" \
+		-e "$LOGS/%x_%a.err" --open-mode=append --nodes=1 --cpus-per-task=12 --mem=96G --time=8:00:00 \
+		--wrap "$setup && $EXPERIMENT run $OUT $COMMON --selector $SELECTOR --epoch $EPOCH --workers 12 --tag _improved \
+		--methods standley_avoid layered_dynamic pid_plus pid_avoid pid_paths pid_runtime pid_race \
+		--main standley_avoid layered_dynamic pid_plus --shard \$SLURM_ARRAY_TASK_ID --shards $SHARDS"
 }
 
 case "$1" in
@@ -82,12 +93,7 @@ ecbs)
 improve)
 	source pytorch.venvsource/bin/activate
 	SELECTED="--selector $SELECTOR --epoch $EPOCH --workers 12"
-	# PID+, Standley's full ID and dynamic LayeredMAPF everywhere; PID+'s components on the ablation instances
-	improved=$(sbatch --parsable -J round8_improved ${SELECTOR_JOB:+--dependency=afterok:$SELECTOR_JOB} --array=0-$((SHARDS - 1)) -o "$LOGS/%x_%a.out" -e "$LOGS/%x_%a.err" \
-		--open-mode=append --nodes=1 --cpus-per-task=12 --mem=96G --time=8:00:00 \
-		--wrap "$setup && $EXPERIMENT run $OUT $COMMON $SELECTED --tag _improved \
-		--methods standley_avoid layered_dynamic pid_plus pid_avoid pid_paths pid_runtime pid_race \
-		--main standley_avoid layered_dynamic pid_plus --shard \$SLURM_ARRAY_TASK_ID --shards $SHARDS")
+	improved=$(submit_improved 0-$((SHARDS - 1)))
 	corrected=$(submit_corrected ${CALIBRATION_JOB:?set CALIBRATION_JOB})
 	# every solver (60 s) on three of PID's groups per ablation instance, against the selector's picks
 	groups=$(sbatch --parsable -J round8_groups ${SELECTOR_JOB:+--dependency=afterok:$SELECTOR_JOB} --array=0-19 -o "$LOGS/%x_%a.out" -e "$LOGS/%x_%a.err" --open-mode=append \
@@ -96,6 +102,10 @@ improve)
 	sbatch -J round8_report --dependency=afterany:$improved:$corrected:$groups \
 		-o "$LOGS/%x_%j.out" -e "$LOGS/%x_%j.err" --cpus-per-task=1 --mem=8G --time=1:00:00 $R/round8.sh report
 	echo "improved: array $improved, corrected: array $corrected, groups: array $groups"
+	;;
+improved)
+	# some of the improvements' tasks again (resumable), e.g. TASKS=0-9
+	echo "improved: array $(submit_improved ${TASKS:?set TASKS, e.g. 0-9})"
 	;;
 calibration)
 	# calibration again, then the fit and the corrected runs; AFTER=<ids> delays the final report for other jobs too
