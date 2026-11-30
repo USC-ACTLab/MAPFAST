@@ -76,13 +76,16 @@ def stratified(names, count, rng):
 	return chosen
 
 def make_instances(args):
-	'''instances.csv: the dataset's test instances and --large unsolved ones of >= 250 agents; --ablation of them are
+	'''instances.csv: the dataset's test instances and --large ones of >= 250 agents its solvers did not solve; --ablation of them are
 	also used for the ablations and the calibration.'''
 	sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'models'))
 	from train_gnn import split
-	test = [n + '.yaml' if not n.endswith('.yaml') else n for n in split(args.dataset)[2]]
+	_, _, test, config, _ = split(args.dataset)
+	test = [n if n.endswith('.yaml') else n + '.yaml' for n in test]
 	results = read_results(args.results)
-	unsolved = [n for n, runs in results.items() if agent_count(n) >= 250 and all(t is None for t, _ in runs.values())]
+	# unsolved by the dataset's portfolio (mapf_prioritized_sipp, not optimal, solves many)
+	unsolved = [n for n, runs in results.items() if agent_count(n) >= 250 and
+				all(runs.get(s, (None,))[0] is None for s in config['mapping'])]
 	rng = random.Random(42)
 	large = stratified(unsolved, args.large, rng)
 	ablation = set(stratified(test, args.ablation - args.ablation // 4, rng) + large[:args.ablation // 4])
