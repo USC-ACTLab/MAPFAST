@@ -2,16 +2,20 @@
 Independence detection experiments (tools/decompose.py) on MovingAI instances, sharded and resumable like MAPF
 Benchmarking's experiment.py. Each (instance, method) runs alone, with up to --workers solvers at once; its seconds are
 wall clock from reading the files to a validated solution, including the selector. `whole` solves nothing: the policy's
-pick for the whole instance, with its benchmarked time (--results).
+pick for the whole instance, with its benchmarked time (--results); policy `portfolio`: every solver at once, the first
+to finish. `groups` times every solver on sub-instances PID makes, against the selector's picks.
 
 	python tools/decomposition_experiment.py instances OUT --dataset D --results RESULTS.csv
 	python tools/decomposition_experiment.py run OUT --methods whole pid standley --selector W.pt --epoch 32 --shard 0 --shards 40
 	python tools/decomposition_experiment.py calibrate OUT --shard 0 --shards 8
+	python tools/decomposition_experiment.py fit OUT                # calibration -> npc_correction.json
+	python tools/decomposition_experiment.py groups OUT --selector W.pt --epoch 32 --shard 0 --shards 20
 	python tools/decomposition_experiment.py merge OUT
 '''
 import time
 START = time.perf_counter()
 import argparse
+import concurrent.futures
 import csv
 import glob
 import json
@@ -27,9 +31,11 @@ from decompose import METHODS, Context, Instance, Unsolved, collision_graph, con
 from movingai import agent_count, map_family, map_name, scen_name
 
 COLUMNS = ['instance', 'set', 'method', 'policy', 'solved', 'reason', 'seconds', 'decompose', 'select', 'solve', 'solves',
-		   'groups', 'rounds', 'replanned', 'max_group', 'soc', 'makespan', 'picks']
+		   'groups', 'rounds', 'replanned', 'max_group', 'soc', 'makespan', 'picks', 'avoided', 'winner']
 # bin edges of the naive collision probability for choosing calibration pairs
 BINS = [0.01, 0.05, 0.1, 0.2, 0.4, 0.6, 0.8]
+# solvers whose plans are not valid MAPF solutions (swap conflicts), left out of the portfolio
+INVALID = ('mapf_prioritized_sipp',)
 CALIBRATION = ['instance', 'family', 'agents', 'size_a', 'size_b', 'expected', 'naive', 'empirical', 'samples', 'sampler']
 
 def files(benchmarks, name):
@@ -123,7 +129,10 @@ def whole(name, args, policy, results):
 	'''The policy's pick for the whole instance and its benchmarked seconds (a failure: the limit).'''
 	start = time.perf_counter()
 	solver = policy
-	if not isinstance(policy, str):
+	if policy == 'portfolio':
+		times = {s: t for s, (t, _) in results.get(name, {}).items() if t is not None and s not in INVALID}
+		solver = min(times, key=times.get) if times else 'none'
+	elif not isinstance(policy, str):
 		map_file, scen_file, n = files(args.benchmarks, name)
 		instance = Instance.load(map_file, scen_file, n)
 		solver = policy.pick(instance, [list(range(n))])[0]
@@ -141,7 +150,8 @@ def run_one(name, method, args, policy, run_solver, workdir):
 		instance = Instance.load(*files(args.benchmarks, name))
 		plans = function(context, instance, **{**options, **dict(args.option)})
 		row['soc'], row['makespan'] = validate(instance, plans)
-		seconds = time.perf_counter() - context.start
+		# a race ends when its first solution is found
+		seconds = (context.end or time.perf_counter()) - context.start
 		if seconds > args.timeout:
 			raise Unsolved('timeout')
 		row.update(solved=1, reason='', seconds=seconds)
@@ -155,7 +165,8 @@ def run(args):
 	tasks = [(name, method) for name, row in instances.items() for method in args.methods
 			 if method in args.main or row['ablation'] == '1']
 	mine = tasks[args.shard::args.shards]
-	path = os.path.join(args.out, 'shards', 'shard{}.csv'.format(args.shard))
+	shard = '{}{}'.format(args.shard, args.tag)
+	path = os.path.join(args.out, 'shards', 'shard{}.csv'.format(shard))
 	os.makedirs(os.path.dirname(path), exist_ok=True)
 	done = read_rows([path], lambda r: (r['instance'], r['method'], r['policy']))
 	policy, name = args.policy, args.policy
@@ -164,11 +175,11 @@ def run(args):
 		import torch
 		torch.set_num_threads(1)
 		policy, name = Selector(args.selector, args.epoch), 'selector'
-	with open(os.path.join(args.out, 'shards', 'startup{}_{}.json'.format(args.shard, name)), 'w') as f:
+	with open(os.path.join(args.out, 'shards', 'startup{}_{}.json'.format(shard, name)), 'w') as f:
 		json.dump({'startup': time.perf_counter() - START}, f)
 	results = read_results(args.results) if args.results else {}
 	run_solver = solver_runner(args.benchmarking)
-	workdir = os.path.join(args.scratch or args.out, 'work{}'.format(args.shard))
+	workdir = os.path.join(args.scratch or args.out, 'work{}'.format(shard))
 	os.makedirs(workdir, exist_ok=True)
 	todo = [(n, m) for n, m in mine if (n, m, name) not in done]
 	print('shard {}/{}: {} tasks, {} done before'.format(args.shard, args.shards, len(mine), len(mine) - len(todo)), flush=True)
@@ -251,6 +262,65 @@ def calibrate(args):
 									   'samples': count, 'sampler': x_sampler if x_sampler == y_sampler else 'mixed'})
 		print(name, len(pairs), 'pairs', flush=True)
 
+def fit(args):
+	'''npc_correction.json: isotonic regression (pool adjacent violators) of the empirical on the naive probability.'''
+	pairs = sorted((float(r['naive']), float(r['empirical'])) for r in read_rows(
+		[os.path.join(args.out, 'calibration.csv')], lambda r: (r['instance'], r['size_a'], r['size_b'], r['expected'])).values()
+		if r['empirical'] != '')
+	blocks = []  # [mean, weight, last naive]
+	for naive, empirical in pairs:
+		blocks.append([empirical, 1, naive])
+		while len(blocks) > 1 and blocks[-2][0] > blocks[-1][0]:
+			(m1, w1, _), (m2, w2, x) = blocks[-2], blocks.pop()
+			blocks[-1] = [(m1 * w1 + m2 * w2) / (w1 + w2), w1 + w2, x]
+	knots = {'naive': [0.] + [x for _, _, x in blocks] + [1.], 'corrected': [0.] + [m for m, _, _ in blocks] + [1.]}
+	with open(os.path.join(args.out, 'npc_correction.json'), 'w') as f:
+		json.dump(knots, f)
+	print('fit on {} pairs: {} steps'.format(len(pairs), len(blocks)))
+
+def groups(args):
+	'''groups.csv: every portfolio solver on up to --pairs of PID's groups (>= 2 agents) per ablation instance, with
+	the selector's pick and predicted seconds.'''
+	from selector import Selector
+	import torch
+	torch.set_num_threads(1)
+	selector = Selector(args.selector, args.epoch)
+	instances = [n for n, r in read_rows([os.path.join(args.out, 'instances.csv')], lambda r: r['instance']).items()
+				 if r['ablation'] == '1']
+	path = os.path.join(args.out, 'shards', 'groups{}.csv'.format(args.shard))
+	os.makedirs(os.path.dirname(path), exist_ok=True)
+	done = {r['instance'] for r in read_rows([path], lambda r: (r['instance'], r['group'])).values()}
+	run_solver = solver_runner(args.benchmarking)
+	workdir = os.path.join(args.scratch or args.out, 'groups{}'.format(args.shard))
+	os.makedirs(workdir, exist_ok=True)
+	columns = ['instance', 'group', 'agents', 'pick', 'predicted'] + list(selector.solvers)
+	for name in instances[args.shard::args.shards]:
+		if name in done:
+			continue
+		rng = np.random.default_rng(seed(name))
+		try:
+			instance = Instance.load(*files(args.benchmarks, name))
+			chosen = [g for g in probabilistic_groups(collision_graph(instance), 'louvain', args.epsilon, 1., rng) if len(g) > 1]
+		except Unsolved:
+			continue
+		chosen = [chosen[i] for i in rng.permutation(len(chosen))[:args.pairs]]
+		if not chosen:
+			continue
+		picks, predicted = selector.pick(instance, chosen), selector.predict(instance, chosen)
+		def timed(group, solver):
+			'''Seconds of one solver on a group ('' if unsolved), all solvers of a group at once like the benchmark.'''
+			start = time.perf_counter()
+			try:
+				Context(solver, args.timeout, 1, seed(name), workdir, run_solver).solve_group(instance, group, solver, group)
+				return round(time.perf_counter() - start, 6)
+			except Unsolved:
+				return ''
+		with concurrent.futures.ThreadPoolExecutor(args.workers) as pool:
+			for k, (group, pick, seconds) in enumerate(zip(chosen, picks, predicted)):
+				times = dict(zip(selector.solvers, pool.map(lambda solver: timed(group, solver), selector.solvers)))
+				append(path, columns, {'instance': name, 'group': k, 'agents': len(group), 'pick': pick, 'predicted': seconds, **times})
+		print(name, len(chosen), 'groups', flush=True)
+
 def merge(args):
 	'''results.csv (the selector's start-up spread over its runs in each shard) and calibration.csv.'''
 	shards = os.path.join(args.out, 'shards')
@@ -260,7 +330,8 @@ def merge(args):
 		mine = list(read_rows([path], lambda r: (r['instance'], r['method'], r['policy'])).values())
 		for policy in {r['policy'] for r in mine}:
 			startup = os.path.join(shards, 'startup{}_{}.json'.format(shard, policy))
-			share = json.load(open(startup))['startup'] / sum(r['policy'] == policy for r in mine) if policy == 'selector' else 0
+			share = json.load(open(startup))['startup'] / sum(r['policy'] == policy for r in mine) \
+				if policy == 'selector' and os.path.exists(startup) else 0
 			for r in mine:
 				if r['policy'] == policy:
 					r['seconds'] = float(r['seconds']) + share
@@ -269,6 +340,13 @@ def merge(args):
 		writer = csv.DictWriter(f, COLUMNS)
 		writer.writeheader()
 		writer.writerows(sorted(rows, key=lambda r: (r['instance'], r['method'], r['policy'])))
+	for kind in ('groups',):
+		found = [r for path in sorted(glob.glob(os.path.join(shards, kind + '*.csv'))) for r in csv.DictReader(open(path, newline=''))]
+		if found:
+			with open(os.path.join(args.out, kind + '.csv'), 'w', newline='') as f:
+				writer = csv.DictWriter(f, list(found[0]))
+				writer.writeheader()
+				writer.writerows(found)
 	calibration = [r for path in sorted(glob.glob(os.path.join(shards, 'calibration*.csv')))
 				   for r in csv.DictReader(open(path, newline=''))]
 	if calibration:
@@ -280,7 +358,7 @@ def merge(args):
 
 if __name__ == '__main__':
 	parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-	parser.add_argument('command', choices=['instances', 'run', 'calibrate', 'merge'])
+	parser.add_argument('command', choices=['instances', 'run', 'calibrate', 'fit', 'groups', 'merge'])
 	parser.add_argument('out', help='Experiment folder')
 	parser.add_argument('--benchmarks', default=os.path.expanduser('~/MAPF-Benchmarking/benchmarks'))
 	parser.add_argument('--benchmarking', default=os.path.expanduser('~/MAPF-Benchmarking'), help='MAPF Benchmarking, for its solvers')
@@ -302,11 +380,12 @@ if __name__ == '__main__':
 	parser.add_argument('--workers', type=int, default=12, help='solvers running at once')
 	parser.add_argument('--scratch', default=None, help='folder for sub-instance files (default: OUT)')
 	parser.add_argument('--samples', type=int, default=100, help='calibrate: sampled solutions per group')
-	parser.add_argument('--pairs', type=int, default=30, help='calibrate: group pairs per instance')
+	parser.add_argument('--pairs', type=int, default=30, help='calibrate: group pairs per instance; groups: groups per instance')
 	parser.add_argument('--epsilon', type=float, default=0.01, help='calibrate: PID\'s pruning threshold')
 	parser.add_argument('--max-group', type=int, default=8, help='calibrate: largest group to sample solutions of')
+	parser.add_argument('--tag', default='', help='run: suffix of this run\'s shard files (arrays running at once)')
 	parser.add_argument('--shard', type=int, default=0)
 	parser.add_argument('--shards', type=int, default=1)
 	args = parser.parse_args()
 	args.option = [(k, float(v) if v.replace('.', '', 1).isdigit() else v) for k, v in args.option]
-	{'instances': make_instances, 'run': run, 'calibrate': calibrate, 'merge': merge}[args.command](args)
+	{'instances': make_instances, 'run': run, 'calibrate': calibrate, 'fit': fit, 'groups': groups, 'merge': merge}[args.command](args)

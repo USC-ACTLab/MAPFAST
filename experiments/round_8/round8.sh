@@ -3,6 +3,8 @@
 #   mkdir -p experiments/round_8/logs && bash experiments/round_8/round8.sh selector    # GPU, ~2 h: the selector's weights
 #   SELECTOR_JOB=<its job id> bash experiments/round_8/round8.sh                        # everything else
 #   bash experiments/round_8/round8.sh ecbs                                             # every method with ECBS (w = 1.5)
+#   CALIBRATION_JOB=<id> bash experiments/round_8/round8.sh improve                     # PID+, its ablations, full ID,
+#       dynamic LayeredMAPF, calibrated probabilities, the selector on sub-instances; then merges and reports again
 # Instances: the test split plus 200 unsolved instances of 250-500 agents. Calibration starts at once; the methods
 # (tools/decompose.py, run by tools/decomposition_experiment.py) wait for the selector; a last job merges and reports.
 set -eo pipefail
@@ -61,10 +63,36 @@ ecbs)
 		--mem=8G --time=1:00:00 --wrap "source pytorch.venvsource/bin/activate && $EXPERIMENT merge $E && \
 		python tools/decomposition_report.py $E --benchmark $RESULTS --policy ecbs:1.5"
 	;;
+improve)
+	source pytorch.venvsource/bin/activate
+	SELECTED="--selector $SELECTOR --epoch $EPOCH --workers 12"
+	# PID+, Standley's full ID and dynamic LayeredMAPF everywhere; PID+'s components on the ablation instances
+	improved=$(sbatch --parsable -J round8_improved --array=0-$((SHARDS - 1)) -o "$LOGS/%x_%a.out" -e "$LOGS/%x_%a.err" \
+		--open-mode=append --nodes=1 --cpus-per-task=12 --mem=96G --time=8:00:00 \
+		--wrap "$setup && $EXPERIMENT run $OUT $COMMON $SELECTED --tag _improved \
+		--methods standley_avoid layered_dynamic pid_plus pid_avoid pid_paths pid_runtime pid_race \
+		--main standley_avoid layered_dynamic pid_plus --shard \$SLURM_ARRAY_TASK_ID --shards $SHARDS")
+	# calibrated probabilities: after the calibration, fit, then PID with them on the ablation instances
+	fitted=$(sbatch --parsable -J round8_fit ${CALIBRATION_JOB:+--dependency=afterany:$CALIBRATION_JOB} -o "$LOGS/%x_%j.out" \
+		-e "$LOGS/%x_%j.err" --cpus-per-task=1 --mem=8G --time=0:30:00 \
+		--wrap "source pytorch.venvsource/bin/activate && $EXPERIMENT merge $OUT && $EXPERIMENT fit $OUT")
+	corrected=$(sbatch --parsable -J round8_corrected --dependency=afterok:$fitted --array=0-9 \
+		-o "$LOGS/%x_%a.out" -e "$LOGS/%x_%a.err" --open-mode=append --nodes=1 --cpus-per-task=12 --mem=96G --time=4:00:00 \
+		--wrap "$setup && $EXPERIMENT run $OUT $COMMON $SELECTED --tag _corrected --methods pid_corrected --main none \
+		--option correction $OUT/npc_correction.json --shard \$SLURM_ARRAY_TASK_ID --shards 10")
+	# every solver (60 s) on three of PID's groups per ablation instance, against the selector's picks
+	groups=$(sbatch --parsable -J round8_groups --array=0-19 -o "$LOGS/%x_%a.out" -e "$LOGS/%x_%a.err" --open-mode=append \
+		--nodes=1 --cpus-per-task=12 --mem=32G --time=3:00:00 \
+		--wrap "$setup && $EXPERIMENT groups $OUT $COMMON $SELECTED --timeout 60 --pairs 3 --shard \$SLURM_ARRAY_TASK_ID --shards 20")
+	sbatch -J round8_report --dependency=afterany:$improved:$corrected:$groups${CALIBRATION_JOB:+:$CALIBRATION_JOB} \
+		-o "$LOGS/%x_%j.out" -e "$LOGS/%x_%j.err" --cpus-per-task=1 --mem=8G --time=1:00:00 $R/round8.sh report
+	echo "improved: array $improved, corrected: array $corrected, groups: array $groups"
+	;;
 report)
 	source pytorch.venvsource/bin/activate
-	# best single solver: always bcp2, its benchmarked seconds
+	# best single solver (always bcp2) and every solver at once (the first to finish): benchmarked seconds
 	$EXPERIMENT run $OUT $COMMON --policy bcp2 --methods whole
+	$EXPERIMENT run $OUT $COMMON --policy portfolio --methods whole
 	$EXPERIMENT merge $OUT
 	python tools/decomposition_report.py $OUT --benchmark $RESULTS
 	;;

@@ -25,6 +25,14 @@ class Selector:
 
 	def pick(self, instance, groups):
 		'''Solver name per group (lists of agent indices) of a decompose.Instance.'''
+		return [self.solvers[i] for i in self.outputs(instance, groups).argmax(1).tolist()]
+
+	def predict(self, instance, groups):
+		'''Predicted seconds of each group's pick (runtime loss: outputs are -log(1 + seconds)).'''
+		assert self.config['loss'] == 'runtime', 'only runtime networks predict seconds'
+		return (torch.expm1(-self.outputs(instance, groups).max(1).values)).clamp(min=0).tolist()
+
+	def outputs(self, instance, groups):
 		scenarios, graphs = {}, {}
 		for k, group in enumerate(groups):
 			paths = [instance.path(a) for a in group]
@@ -35,5 +43,4 @@ class Selector:
 		reach = self.config['layers'] + 1 if self.config['kind'] == 'sage' else None
 		inputs = collate(list(range(len(groups))), batch, 'cpu', self.global_stats, self.config['edges'] == 'paths', reach)
 		with torch.inference_mode():
-			outputs = self.net(*inputs, len(groups))
-		return [self.solvers[i] for i in outputs.argmax(1).tolist()]
+			return self.net(*inputs, len(groups))

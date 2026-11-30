@@ -14,9 +14,13 @@ agents stay at their goals); solver calls run in a Context that picks their solv
   pair at once, until independent.
 '''
 import concurrent.futures
+import heapq
 import math
 import multiprocessing
+import json
 import os
+import queue
+import signal
 import subprocess
 import tempfile
 import threading
@@ -25,7 +29,7 @@ import time
 import networkx as nx
 import numpy as np
 from scipy.sparse import coo_matrix, csr_matrix, identity, triu
-from scipy.sparse.csgraph import connected_components, dijkstra, minimum_spanning_tree, shortest_path as distances
+from scipy.sparse.csgraph import breadth_first_order, connected_components, dijkstra, minimum_spanning_tree, shortest_path as distances
 from scipy.sparse.linalg import spsolve
 
 from build_graphs import map_graph, shortest_path
@@ -118,6 +122,36 @@ class Context:
 		self.stats = {'decompose': 0., 'select': 0., 'solve': 0., 'solves': 0, 'rounds': 0, 'replanned': 0, 'max_group': 1}
 		self.picks = {}
 		self.lock = threading.Lock()
+		# one-agent groups' paths when not the selector's shortest path; solver directories running; finish time
+		self.preferred, self.active, self.end = {}, set(), None
+
+	def fork(self, workers):
+		'''A context with the same limit and policy but its own workers, statistics and solver processes.'''
+		other = Context(self.policy, 0, workers, int(self.rng.integers(2 ** 31)), self.workdir, self.run_solver)
+		other.start, other.deadline = self.start, self.deadline
+		return other
+
+	def cancel(self):
+		'''Stops this context: no new solver calls, and its running solver processes are killed.'''
+		self.deadline = -math.inf
+		with self.lock:
+			names = [os.path.basename(d) for d in self.active]
+		for pid in filter(str.isdigit, os.listdir('/proc')):
+			try:
+				with open('/proc/{}/cmdline'.format(pid), 'rb') as f:
+					command = f.read().decode(errors='ignore')
+				if any(name in command for name in names):
+					os.kill(int(pid), signal.SIGKILL)
+			except OSError:
+				pass
+
+	def predict(self, instance, groups):
+		'''Predicted solving seconds per group (a one-agent group: 0), counted as selection time.'''
+		start = time.perf_counter()
+		big = [g for g in groups if len(g) > 1]
+		seconds = dict(zip(map(tuple, big), self.policy.predict(instance, big) if big else []))
+		self.stats['select'] += time.perf_counter() - start
+		return [seconds.get(tuple(g), 0.) for g in groups]
 
 	def remaining(self):
 		left = self.deadline - time.perf_counter()
@@ -134,7 +168,8 @@ class Context:
 		big = [k for k, (_, group) in enumerate(tasks) if len(group) > 1]
 		for k, (instance, group) in enumerate(tasks):
 			if len(group) == 1:
-				plans[k][group[0]] = sample_paths(instance, group[0], 1, self.rng)[0] if k in shuffled else instance.path(group[0])
+				plans[k][group[0]] = sample_paths(instance, group[0], 1, self.rng)[0] if k in shuffled else \
+					self.preferred.get((id(instance), group[0])) if (id(instance), group[0]) in self.preferred else instance.path(group[0])
 		solvers = {}
 		for instance in {id(tasks[k][0]): tasks[k][0] for k in big}.values():
 			mine = [k for k in big if tasks[k][0] is instance]
@@ -168,6 +203,8 @@ class Context:
 		timeout = self.remaining()
 		with tempfile.TemporaryDirectory(dir=self.workdir) as directory:
 			start = time.perf_counter()
+			with self.lock:
+				self.active.add(directory)
 			try:
 				result = self.run_solver(write_problem(instance, order, directory), solver, timeout)
 			except subprocess.TimeoutExpired:
@@ -176,6 +213,7 @@ class Context:
 				raise Unsolved('killed' if error.returncode < 0 else 'crashed')
 			finally:
 				with self.lock:
+					self.active.discard(directory)
 					self.stats['solve'] += time.perf_counter() - start
 					self.stats['solves'] += 1
 		if result is None:
@@ -261,9 +299,10 @@ def sample_paths(instance, agent, count, rng, diagram=None):
 		paths[:, t] = dst[np.minimum(np.searchsorted(cumulative, base + rng.random(count), side='right'), last[here])]
 	return list(paths)
 
-def collision_graph(instance, diagrams=None):
+def collision_graph(instance, diagrams=None, occupancy=False):
 	'''Sparse symmetric E: expected vertex plus swap conflicts of two agents' independent uniformly random shortest
-	paths (agents stay at their goals); the naive collision probability is 1 - exp(-E).'''
+	paths (agents stay at their goals); the naive collision probability is 1 - exp(-E). occupancy: also return the
+	agents x (time, cell) probabilities, columns t * cells + cell.'''
 	n, cells = len(instance.agents), instance.cells
 	diagrams = diagrams or [mdd(instance, a) for a in range(n)]
 	horizon = max(int(d[0][1][-1]) for d in diagrams) + 1
@@ -286,7 +325,58 @@ def collision_graph(instance, diagrams=None):
 	vertex = matrix(at, horizon * cells)
 	expected = (vertex @ vertex.T + matrix(moves, horizon * len(src)) @ matrix(back, horizon * len(src)).T).tolil()
 	expected.setdiag(0)
-	return expected.tocsr()
+	return (expected.tocsr(), vertex) if occupancy else expected.tocsr()
+
+def conflict_avoiding_paths(instance, diagrams, occupancy, agents):
+	'''{agent: its shortest path of least expected conflicts with the other agents' random shortest paths} (a
+	probabilistic conflict-avoidance table, as Standley breaks ties).'''
+	columns = occupancy.tocsc()
+	total = np.asarray(columns.sum(axis=0)).ravel() if columns.shape[1] < 5e7 else None
+	paths = {}
+	for a in agents:
+		(on, times, p), (u, v, _, _) = diagrams[a]
+		keys = times * instance.cells + on
+		crowd = (total[keys] if total is not None else np.asarray(columns[:, keys].sum(axis=0)).ravel()) - p
+		index = np.full(instance.cells, -1)
+		index[on] = np.arange(len(on))
+		# entering a cell costs its expected crowd; 1e-9 keeps free moves as edges
+		graph = csr_matrix((np.maximum(crowd[index[v]], 0) + 1e-9, (index[u], index[v])), shape=(len(on), len(on)))
+		_, parent = dijkstra(graph, indices=0, return_predecessors=True)
+		path = [len(on) - 1]
+		while path[-1] != 0:
+			path.append(parent[path[-1]])
+		paths[a] = on[path[::-1]]
+	return paths
+
+def avoiding_path(instance, agent, plans, diagram=None):
+	'''A shortest path of the agent with no vertex or swap conflict with the other agents' plans (who stay at their
+	goals), arriving when no one passes its goal later; None if every shortest path conflicts (Standley's same-cost replan).'''
+	(on, times, _), (u, v, move_times, _) = diagram or mdd(instance, agent)
+	cost = int(times[-1])
+	others = [p for a, p in enumerate(plans) if a != agent]
+	visits = np.concatenate([p * BIG_TIME + np.arange(len(p)) for p in others])
+	moves = np.concatenate([(p[1:] * instance.cells + p[:-1]) * BIG_TIME + np.arange(len(p) - 1) for p in others])
+	settled = np.full(instance.cells, BIG_TIME)
+	for p in others:
+		settled[p[-1]] = min(settled[p[-1]], len(p) - 1)
+	at_goal = visits[visits // BIG_TIME == instance.goals[agent]] % BIG_TIME
+	if len(at_goal) and at_goal.max() >= cost:
+		return None
+	free = ~np.isin(on * BIG_TIME + times, visits) & (times < settled[on])
+	index = np.full(instance.cells, -1)
+	index[on] = np.arange(len(on))
+	# a move u -> v at t needs a free target and no one moving v -> u at t (moves are keyed by (to, from, t))
+	open_ = free[index[v]] & ~np.isin((u * instance.cells + v) * BIG_TIME + move_times, moves)
+	dag = csr_matrix((np.ones(open_.sum()), (index[u][open_], index[v][open_])), shape=(len(on), len(on)))
+	if not free[0]:
+		return None
+	_, parent = breadth_first_order(dag, 0, return_predecessors=True)
+	if parent[len(on) - 1] < 0 and len(on) > 1:
+		return None
+	path = [len(on) - 1]
+	while path[-1] != 0:
+		path.append(parent[path[-1]])
+	return on[path[::-1]]
 
 # Initial groups
 
@@ -308,10 +398,19 @@ def _components(graph, members=None):
 	members = np.arange(graph.shape[0]) if members is None else np.asarray(members)
 	return [list(members[label == k]) for k in np.unique(label)]
 
-def probabilistic_groups(expected, partition, epsilon, budget, rng):
+def probabilistic_groups(expected, partition, epsilon, budget, rng, predict=None, correction=None):
 	'''Groups of the collision graph without edges of probability < epsilon: its connected components, Louvain's
-	communities, or components split by minimum cuts (stoer_wagner, karger) of at most `budget` expected conflicts in all.'''
+	communities, components split by minimum cuts (stoer_wagner, karger) of at most `budget` expected conflicts in all,
+	or (runtime) split while predict(groups) -> seconds says it pays. correction: a calibration (fit) of the probabilities.'''
+	if correction:
+		with open(correction) as f:
+			knots = json.load(f)
+		expected = expected.tocsr(copy=True)
+		corrected = np.interp(-np.expm1(-expected.data), knots['naive'], knots['corrected'])
+		expected.data = -np.log1p(-np.minimum(corrected, 1 - 1e-12))
 	graph = expected.multiply(expected >= -math.log(1 - epsilon)).tocsr()
+	if partition == 'runtime':
+		return runtime_groups(graph, predict, rng)
 	if partition == 'louvain':
 		communities = nx.community.louvain_communities(nx.from_scipy_sparse_array(graph), weight='weight', seed=int(rng.integers(2 ** 31)))
 		return [sorted(c) for c in communities]
@@ -334,6 +433,28 @@ def probabilistic_groups(expected, partition, epsilon, budget, rng):
 			members = np.asarray(group)[part]
 			groups += _components(graph[members][:, members], members)
 	return done
+
+def runtime_groups(graph, predict, rng, splits=64):
+	'''Components split by Karger cuts while the predicted time of the slowest group falls: a cut of E expected
+	conflicts splits T(A + B) into max(T(A), T(B)) + (1 - exp(-E)) T(A + B), a conflict costing one more solve.'''
+	groups = _components(graph)
+	times = predict(groups)
+	done = []
+	for _ in range(splits):
+		big = [k for k, g in enumerate(groups) if len(g) > 1]
+		if not big:
+			break
+		k = max(big, key=lambda k: times[k])
+		group, seconds = groups.pop(k), times.pop(k)
+		cut, side = min_cut(graph[group][:, group], 'karger', rng)
+		parts = [list(np.asarray(group)[side]), list(np.asarray(group)[~side])]
+		split = predict(parts)
+		if max(split) - math.expm1(-cut) * seconds < seconds:
+			groups += parts
+			times += split
+		else:
+			done.append(group)
+	return done + groups
 
 def min_cut(graph, method, rng, trials=20):
 	'''(weight, boolean side) of a minimum cut of a connected weighted graph: Stoer-Wagner, or the best of `trials`
@@ -360,11 +481,12 @@ def min_cut(graph, method, rng, trials=20):
 
 # Methods
 
-def detect(context, instance, groups, parallel, restart=False):
+def detect(context, instance, groups, parallel, restart=False, avoid=False):
 	"""Solve the groups, then merge conflicting groups and solve them again until no two groups conflict: the groups of
 	the earliest conflict (Standley), or (parallel) of every conflict whose groups are not merged yet this round, earliest
 	first, solved at once. restart: a pair's first conflict re-samples the smaller group's solution instead (agents in
-	random order; one agent: a random shortest path)."""
+	random order; one agent: a random shortest path). avoid: a pair's first conflict first replans a one-agent group of
+	it at the same cost around everyone else (Standley's ID; the solvers take no constraints, so larger groups merge)."""
 	n = len(instance.agents)
 	context.stats['groups'] = len(groups)
 	group = np.empty(n, dtype=np.int64)
@@ -387,6 +509,21 @@ def detect(context, instance, groups, parallel, restart=False):
 				continue
 			busy.update(pair)
 			key = frozenset(frozenset(members[k]) for k in pair)
+			if avoid and key not in tried:
+				tried.add(key)
+				replanned = False
+				for k in pair:
+					path = avoiding_path(instance, members[k][0], plans) if len(members[k]) == 1 else None
+					if path is not None:
+						plans[members[k][0]] = path
+						context.stats['replanned'] += 1
+						context.stats['avoided'] = context.stats.get('avoided', 0) + 1
+						replanned = True
+						break
+				if replanned:
+					if not parallel:
+						break
+					continue
 			if restart and key not in tried:
 				tried.add(key)
 				resample.append(min(pair, key=lambda k: len(members[k])))
@@ -406,20 +543,63 @@ def detect(context, instance, groups, parallel, restart=False):
 			for agent, plan in solved.items():
 				plans[agent] = plan
 
-def standley(context, instance):
+def standley(context, instance, avoid=False):
 	context.decomposed()
-	return detect(context, instance, [[a] for a in range(len(instance.agents))], parallel=False)
+	return detect(context, instance, [[a] for a in range(len(instance.agents))], parallel=False, avoid=avoid)
 
-def pid(context, instance, initial='npc', partition='louvain', epsilon=0.01, budget=1., resolution='merge'):
+def pid(context, instance, initial='npc', partition='louvain', epsilon=0.01, budget=1., resolution='merge', paths='shortest',
+		correction=None):
+	'''resolution: merge, restart or avoid (Standley's same-cost replan first); paths: one-agent groups take the selector's
+	shortest path, or (avoiding) the one of least expected conflicts.'''
 	if initial == 'all':
 		groups = [list(range(len(instance.agents)))]
 	elif initial == 'npc':
-		expected = collision_graph(instance, diagrams(instance, context.workers))
-		groups = probabilistic_groups(expected, partition, epsilon, budget, context.rng)
+		mdds = diagrams(instance, context.workers)
+		expected, occupancy = collision_graph(instance, mdds, occupancy=True)
+		groups = probabilistic_groups(expected, partition, epsilon, budget, context.rng,
+									  lambda g: context.predict(instance, g), correction)
+		if paths == 'avoiding':
+			chosen = conflict_avoiding_paths(instance, mdds, occupancy, [g[0] for g in groups if len(g) == 1])
+			context.preferred.update(((id(instance), a), path) for a, path in chosen.items())
 	else:
 		groups = overlap_groups(instance, timed=initial == 'time')
 	context.decomposed()
-	return detect(context, instance, groups, parallel=True, restart=resolution == 'restart')
+	return detect(context, instance, groups, parallel=True, restart=resolution == 'restart', avoid=resolution == 'avoid')
+
+def race(context, instance, method='pid', **options):
+	'''A method on all workers but one against the whole instance (the policy's pick) on the last: the first solution
+	wins and the other is stopped.'''
+	function, defaults = METHODS[method]
+	contexts = {'whole': context.fork(1), 'decomposition': context.fork(max(context.workers - 1, 1))}
+	runs = {'whole': lambda c: pid(c, instance, initial='all'),
+			'decomposition': lambda c: function(c, instance, **{**defaults, **options})}
+	finished = queue.Queue()
+
+	def run(name):
+		try:
+			finished.put((name, runs[name](contexts[name]), None))
+		except Exception as error:
+			finished.put((name, None, error))
+
+	threads = [threading.Thread(target=run, args=(name,)) for name in runs]
+	for thread in threads:
+		thread.start()
+	failure = None
+	for _ in threads:
+		name, plans, error = finished.get()
+		if plans is None:
+			failure = error
+			continue
+		context.end = time.perf_counter()
+		for other in contexts:
+			if other != name:
+				contexts[other].cancel()
+		for thread in threads:
+			thread.join()
+		context.stats.update(contexts[name].stats, winner=name)
+		context.picks = contexts[name].picks
+		return plans
+	raise failure
 
 def layered_order(instance):
 	'''LayeredMAPF's sub-instances (agent lists) in the order they are solved.'''
@@ -463,21 +643,26 @@ def layered_order(instance):
 				ready.append(j)
 	return [list(np.flatnonzero(label == k)) for k in sorted(range(count), key=lambda k: (level[k], k))]
 
-def layered(context, instance, parallel=False):
+def layered(context, instance, parallel=False, dynamic=False):
 	"""Sub-instances one after another (parallel: solved at once; they do not depend on each other's plans), each
-	started as early as it conflicts with no earlier one (LayeredMAPF's compression)."""
+	started as early as it conflicts with no earlier one (LayeredMAPF's compression). dynamic: a one-agent sub-instance
+	is planned around the earlier ones' paths instead (LayeredMAPF's default; our solvers take no paths as obstacles,
+	so larger sub-instances stay static)."""
 	order = layered_order(instance)
 	context.stats['groups'] = len(order)
 	context.decomposed()
-	subs = []
-	for k, agents in enumerate(order):
-		blocked = [instance.goals[a] for earlier in order[:k] for a in earlier] + \
-				  [instance.starts[a] for later in order[k + 1:] for a in later]
-		subs.append(instance.subinstance(agents, blocked))
-	solved = context.solve([(sub, list(range(len(sub.agents)))) for sub in subs]) if parallel else \
-		[context.solve([(sub, list(range(len(sub.agents))))])[0] for sub in subs]
+	later_starts = lambda k: [instance.starts[a] for later in order[k + 1:] for a in later]
+	subs = [None if dynamic and len(agents) == 1 else
+			instance.subinstance(agents, [instance.goals[a] for earlier in order[:k] for a in earlier] + later_starts(k))
+			for k, agents in enumerate(order)]
+	solved = context.solve([(sub, list(range(len(sub.agents)))) for sub in subs if sub]) if parallel else None
 	plans, placed = [None] * len(instance.agents), Placed(instance.cells)
-	for agents, sub, sub_plans in zip(order, subs, solved):
+	for k, (agents, sub) in enumerate(zip(order, subs)):
+		if sub is None:
+			plans[agents[0]] = placed.spacetime_path(instance, agents[0], later_starts(k), context)
+			placed.add(plans[agents[0]])
+			continue
+		sub_plans = solved.pop(0) if parallel else context.solve([(sub, list(range(len(agents))))])[0]
 		mine = [instance.cells_of(sub, sub_plans[i]) for i in range(len(agents))]
 		offset = placed.earliest(mine)
 		for a, plan in zip(agents, mine):
@@ -490,11 +675,51 @@ class Placed:
 	def __init__(self, cells):
 		self.cells = cells
 		self.visits, self.moves = [np.zeros(0, dtype=np.int64)], [np.zeros(0, dtype=np.int64)]
+		self.visit_set, self.move_set = set(), set()
+		# per cell: the time a placed agent settles there for good, the last time one visits
+		self.settled, self.last = np.full(cells, BIG_TIME), np.full(cells, -1)
 
 	def add(self, plan):
 		t = np.arange(len(plan))
 		self.visits.append(plan * BIG_TIME + t)
 		self.moves.append((plan[1:] * self.cells + plan[:-1]) * BIG_TIME + t[:-1])
+		self.visit_set.update(self.visits[-1].tolist())
+		self.move_set.update(self.moves[-1].tolist())
+		self.settled[plan[-1]] = len(plan) - 1
+		np.maximum.at(self.last, plan, t)
+
+	def spacetime_path(self, instance, agent, blocked, context):
+		"""A shortest path (waits allowed) of one agent around the placed plans and the blocked cells: space-time A*,
+		ending at its goal once no placed agent passes there later."""
+		keep = np.ones(self.cells, dtype=bool)
+		keep[np.asarray(blocked, dtype=np.int64)] = False
+		src, dst = instance.graph['edges']
+		open_ = keep[src] & keep[dst]
+		adjacency = csr_matrix((np.ones(open_.sum(), dtype=np.int8), (src[open_], dst[open_])), shape=(self.cells, self.cells))
+		start, goal = instance.starts[agent], instance.goals[agent]
+		h = distances(adjacency, unweighted=True, indices=goal)
+		horizon = int(self.last.max()) + 1 + self.cells
+		# it can only stay at its goal after the last placed agent passes there
+		arrival = int(self.last[goal]) + 1
+		frontier, parent = [(max(h[start], arrival), 0, start)], {(start, 0): None}
+		while frontier:
+			_, t, u = heapq.heappop(frontier)
+			t = -t
+			if u == goal and t > self.last[goal]:
+				path = [(u, t)]
+				while parent[path[-1]] is not None:
+					path.append(parent[path[-1]])
+				return np.array([cell for cell, _ in reversed(path)])
+			if t >= horizon:
+				continue
+			context.remaining()
+			for v in np.append(adjacency.indices[adjacency.indptr[u]:adjacency.indptr[u + 1]], u):
+				if (v, t + 1) in parent or not np.isfinite(h[v]) or self.settled[v] <= t + 1 or \
+						int(v) * BIG_TIME + t + 1 in self.visit_set or (int(u) * self.cells + int(v)) * BIG_TIME + t in self.move_set:
+					continue
+				parent[(v, t + 1)] = (u, t)
+				heapq.heappush(frontier, (max(t + 1 + h[v], arrival), -(t + 1), v))
+		raise Unsolved('no solution')
 
 	def earliest(self, plans):
 		"""Smallest delay of plans (whose starts no placed plan visits, and whose cells exclude placed goals) that
@@ -555,6 +780,16 @@ METHODS = {
 	'naive_space': (pid, {'initial': 'space'}),
 	'naive_time': (pid, {'initial': 'time'}),
 	'layered_parallel': (layered, {'parallel': True}),
+	'layered_dynamic': (layered, {'dynamic': True}),
+	# Standley's ID with its same-cost replanning (of one-agent groups)
+	'standley_avoid': (standley, {'avoid': True}),
+	'pid_avoid': (pid, {'resolution': 'avoid'}),
+	'pid_paths': (pid, {'paths': 'avoiding'}),
+	'pid_runtime': (pid, {'partition': 'runtime'}),
+	'pid_corrected': (pid, {}),
+	'pid_race': (race, {}),
+	# all improvements: avoiding paths, same-cost replanning, racing the whole instance
+	'pid_plus': (race, {'resolution': 'avoid', 'paths': 'avoiding'}),
 	# no decomposition: the whole instance by the policy's solver
 	'single': (pid, {'initial': 'all'}),
 }
