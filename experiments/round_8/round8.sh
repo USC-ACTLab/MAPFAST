@@ -2,6 +2,7 @@
 # Round 8 (see experiments/EXPERIMENTS.md): independence detection on top of the selector. From MAPFAST on the cluster:
 #   mkdir -p experiments/round_8/logs && bash experiments/round_8/round8.sh selector    # GPU, ~2 h: the selector's weights
 #   SELECTOR_JOB=<its job id> bash experiments/round_8/round8.sh                        # everything else
+#   bash experiments/round_8/round8.sh ecbs                                             # every method with ECBS (w = 1.5)
 # Instances: the test split plus 200 unsolved instances of 250-500 agents. Calibration starts at once; the methods
 # (tools/decompose.py, run by tools/decomposition_experiment.py) wait for the selector; a last job merges and reports.
 set -eo pipefail
@@ -47,6 +48,18 @@ selector)
 	sbatch -J round8_report --dependency=afterany:$calibration:$methods -o "$LOGS/%x_%j.out" -e "$LOGS/%x_%j.err" \
 		--cpus-per-task=1 --mem=8G --time=1:00:00 $R/round8.sh report
 	echo "calibration: array $calibration, methods: array $methods (resubmit either with the same command to resume)"
+	;;
+ecbs)
+	# every method with ECBS (w = 1.5) on every group: decomposition against a fast bounded-suboptimal solver
+	E=$R/decomposition_ecbs
+	mkdir -p $E && cp $OUT/instances.csv $E/
+	array=$(sbatch --parsable -J round8_ecbs --array=0-19 -o "$LOGS/%x_%a.out" -e "$LOGS/%x_%a.err" --open-mode=append \
+		--nodes=1 --cpus-per-task=12 --mem=32G --time=4:00:00 \
+		--wrap "$setup && $EXPERIMENT run $E $COMMON --policy ecbs:1.5 --workers 12 --methods single standley layered routing pid \
+		--main single standley layered routing pid --shard \$SLURM_ARRAY_TASK_ID --shards 20")
+	sbatch -J round8_ecbs_report --dependency=afterany:$array -o "$LOGS/%x_%j.out" -e "$LOGS/%x_%j.err" --cpus-per-task=1 \
+		--mem=8G --time=1:00:00 --wrap "source pytorch.venvsource/bin/activate && $EXPERIMENT merge $E && \
+		python tools/decomposition_report.py $E --benchmark $RESULTS --policy ecbs:1.5"
 	;;
 report)
 	source pytorch.venvsource/bin/activate

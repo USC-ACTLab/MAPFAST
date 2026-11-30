@@ -411,7 +411,9 @@ def standley(context, instance):
 	return detect(context, instance, [[a] for a in range(len(instance.agents))], parallel=False)
 
 def pid(context, instance, initial='npc', partition='louvain', epsilon=0.01, budget=1., resolution='merge'):
-	if initial == 'npc':
+	if initial == 'all':
+		groups = [list(range(len(instance.agents)))]
+	elif initial == 'npc':
 		expected = collision_graph(instance, diagrams(instance, context.workers))
 		groups = probabilistic_groups(expected, partition, epsilon, budget, context.rng)
 	else:
@@ -553,4 +555,6 @@ METHODS = {
 	'naive_space': (pid, {'initial': 'space'}),
 	'naive_time': (pid, {'initial': 'time'}),
 	'layered_parallel': (layered, {'parallel': True}),
+	# no decomposition: the whole instance by the policy's solver
+	'single': (pid, {'initial': 'all'}),
 }

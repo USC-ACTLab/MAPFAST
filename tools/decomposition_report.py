@@ -1,7 +1,9 @@
 '''
-Tables (LaTeX + markdown) and figures (PNG + PDF) of a tools/decomposition_experiment.py run:
+Tables (LaTeX + markdown) and figures (PNG + PDF) of a tools/decomposition_experiment.py run; <out>/paper/ has the
+RAPIDMAPF paper's tables (its exact tabulars) and figures, read from the paper's results/ folder when present:
 python tools/decomposition_report.py OUT [--benchmark RESULTS.csv] [--out DIR (default OUT/report)] [--policy selector]
 '''
+import shutil
 import argparse
 import csv
 import os
@@ -16,7 +18,7 @@ from plots import SERIES_1, SERIES_2, SERIES_3, SERIES_4, SERIES_5, SERIES_7, SE
 FAMILY_COLORS = dict(zip(MAP_FAMILIES, (SERIES_1, SERIES_4, SERIES_3, SERIES_2, SERIES_5, SERIES_7, SERIES_8)))
 NOT_BEST_KNOWN = ('mapf_prioritized_sipp', 'ecbs')
 # main methods as (method, policy label): the selector's policy is substituted for 'selector'
-MAIN = [('whole', 'bcp2', 'Best single solver'), ('whole', 'selector', 'Selector'), ('standley', 'selector', 'Selector + ID [Standley]'),
+MAIN = [('whole', 'bcp2', 'Best single solver'), ('whole', 'selector', 'Selector'), ('single', 'selector', 'No decomposition'), ('standley', 'selector', 'Selector + ID [Standley]'),
 		('layered', 'selector', 'Selector + LayeredMAPF'), ('routing', 'selector', 'Selector + random intermediate routing'),
 		('pid', 'selector', 'Selector + PID (ours)')]
 ABLATIONS = [('Partitioning', [('pid', 'Louvain (max modularity)'), ('pid_stoer_wagner', 'Stoer-Wagner min cut'),
@@ -51,7 +53,7 @@ def select(rows, method, policy):
 	return {r['instance']: r for r in rows if r['method'] == method and r['policy'] == policy}
 
 def format_cell(value, digits=2):
-	return '-' if np.isnan(value) else '{:.{}f}'.format(value, digits)
+	return '--' if np.isnan(value) else '{:.{}f}'.format(value, digits)
 
 def write_table(header, rows, base, caption):
 	'''Markdown to `base`.md and stdout, LaTeX to `base`.tex; a None row is a rule.'''
@@ -91,6 +93,76 @@ def methods_table(rows, policy, best, out):
 	header = ['Set', 'Method', 'Success', 'Runtime (min)', 'SoC ratio', 'Makespan ratio', 'Max sub-inst.', '# Sub-inst.', 'Recomp.']
 	write_table(header, table[1:], os.path.join(out, 'table_methods'),
 				'Table III: methods on the test and large instances (ratios over the instances all methods solve)')
+
+# the paper's tables: rows as (label, method, policy) or None for a rule; '--' cells for what was not run
+PAPER_METHODS = [('Best single solver', 'whole', 'bcp2'), ('Selector', 'whole', 'selector'), ('No decomposition', 'single', 'selector'),
+				 ('Selector + random intermediate routing', 'routing', 'selector'), ('Selector + ID~\\cite{standley2010finding}', 'standley', 'selector'),
+				 ('Selector + LayeredMAPF~\\cite{yao2025layeredmapf}', 'layered', 'selector'), ('Selector + PID (ours)', 'pid', 'selector')]
+PAPER_ABLATIONS = [('Full (ours)', 'pid'), None, ('\\multicolumn{4}{@{}l}{\\emph{Partitioning}}', ''), ('\\quad Max-modularity', 'pid'),
+				   ('\\quad Iterative min-cut (Stoer--Wagner)', 'pid_stoer_wagner'), ('\\quad Iterative min-cut (Karger)', 'pid_karger'),
+				   ('\\quad Connected components only', 'pid_components'), ('\\multicolumn{4}{@{}l}{\\emph{Edge weights}}', ''),
+				   ('\\quad $P_{npc}$', 'pid'), ('\\quad Regression-corrected $P_{npc}$', None), ('\\quad Unweighted (ID-style)', 'naive_time'),
+				   ('\\quad Shared cells only', 'naive_space'), ('\\multicolumn{4}{@{}l}{\\emph{Collision resolution}}', ''),
+				   ('\\quad Same-cost replan only', None), ('\\quad Moving-obstacle replan', None), ('\\quad Randomized restart', 'pid_restart'),
+				   ('\\quad Merge only', 'pid')]
+PAPER_FAMILIES = [('Empty', ('empty',)), ('Random', ('random',)), ('Maze', ('maze',)), ('Room', ('room',)), ('Warehouse', ('warehouse',)),
+				  ('City / game', ('city', 'game')), None, ('All', MAP_FAMILIES)]
+
+def write_tabular(path, columns, header, rows):
+	'''A booktabs tabular; a None row is a rule.'''
+	lines = ['\\begin{tabular}{@{}' + columns + '@{}}', '\\toprule', header + ' \\\\', '\\midrule']
+	lines += ['\\midrule' if row is None else ' & '.join(row) + ' \\\\' for row in rows] + ['\\bottomrule', '\\end{tabular}']
+	with open(path, 'w') as f:
+		f.write('\n'.join(lines) + '\n')
+
+def paper_methods(rows, policy, best, out):
+	'''tab:id over all instances: runtime is the mean seconds per instance (failures at the limit).'''
+	# rows of the methods that ran; with a fixed solver as the policy, it replaces the selector
+	runs = [(label if policy == 'selector' else label.replace('Selector + ', ''), select(rows, m, policy if p == 'selector' else p))
+			for label, m, p in PAPER_METHODS]
+	runs = [(label, run) for label, run in runs if run]
+	present = [run for _, run in runs if run]
+	common = set.intersection(*(set(i for i, r in run.items() if r['solved'] == '1') for run in present)) if present else set()
+	table = []
+	for label, run in runs:
+		solved = [r for r in run.values() if r['solved'] == '1']
+		min_makespan = {i: np.nanmin([number(other[i], 'makespan') for other in present]) for i in common}
+		decomposed = [format_cell(mean([number(r, 'max_group') for r in solved]), 1), format_cell(mean([number(r, 'groups') for r in run.values()]), 1),
+					  format_cell(mean([number(r, 'replanned') for r in run.values()]), 1)] if run[next(iter(run))]['method'] not in ('whole', 'single') else ['--'] * 3
+		table.append([label, format_cell(len(solved) / len(run)), format_cell(np.mean([float(r['seconds']) for r in run.values()]), 1),
+					  format_cell(mean([number(run[i], 'soc') / best[i] for i in common if i in best]), 3),
+					  format_cell(mean([number(run[i], 'makespan') / min_makespan[i] for i in common]), 3)] + decomposed)
+	write_tabular(os.path.join(out, 'tab_id.tex'), 'lccccccc', 'Method & Success $\\uparrow$ & Runtime (s) $\\downarrow$ & SoC ratio $\\downarrow$ & '
+				  'Makespan ratio $\\downarrow$ & Max sub-inst.\\ $\\downarrow$ & \\# Sub-inst. & Recomp.\\ $\\downarrow$', table)
+
+def paper_ablations(rows, policy, out):
+	'''tab:pid-ablation on the ablation instances: runtime is the mean seconds per instance.'''
+	instances = {r['instance'] for r in rows if r['method'] not in {m for m, _, _ in MAIN} and r['policy'] == policy}
+	table = []
+	for entry in PAPER_ABLATIONS:
+		if entry is None or entry[1] == '':
+			table.append(entry and [entry[0]])
+			continue
+		label, method = entry
+		run = {i: r for i, r in select(rows, method, policy).items() if i in instances} if method else {}
+		table.append([label] + ([format_cell(np.mean([r['solved'] == '1' for r in run.values()])), format_cell(np.mean([float(r['seconds']) for r in run.values()]), 1),
+								 format_cell(mean([number(r, 'replanned') for r in run.values()]), 1)] if run else ['--'] * 3))
+	write_tabular(os.path.join(out, 'tab_pid_ablation.tex'), 'lccc', 'Variant & Success $\\uparrow$ & Runtime (s) $\\downarrow$ & Recomp. $\\downarrow$', table)
+
+def paper_calibration(pairs, out):
+	table = []
+	for entry in PAPER_FAMILIES:
+		if entry is None:
+			table.append(None)
+			continue
+		label, families = entry
+		subset = [p for p in pairs if p['family'] in families]
+		naive, empirical = (np.array([float(p[k]) for p in subset]) for k in ('naive', 'empirical'))
+		with warnings.catch_warnings():
+			warnings.simplefilter('ignore')
+			r, rho = (scipy.stats.pearsonr(naive, empirical)[0], scipy.stats.spearmanr(naive, empirical)[0]) if len(subset) > 2 else (np.nan, np.nan)
+		table.append([label, format_cell(r), format_cell(rho), format_cell(np.abs(naive - empirical).mean(), 3) if subset else '--', str(len(subset))])
+	write_tabular(os.path.join(out, 'tab_npc.tex'), 'lcccc', 'Map type & Pearson $r$ $\\uparrow$ & Spearman $\\rho$ $\\uparrow$ & MAE $\\downarrow$ & \\# pairs', table)
 
 def ablations_table(rows, policy, out):
 	ablation_methods = {r['method'] for r in rows} - {m for m, _, _ in MAIN}
@@ -183,10 +255,19 @@ if __name__ == '__main__':
 	os.makedirs(out, exist_ok=True)
 	rows = read_csv(os.path.join(args.experiment, 'results.csv'))
 	pairs = [p for p in read_csv(os.path.join(args.experiment, 'calibration.csv')) or [] if p['empirical'] != '']
+	paper = os.path.join(out, 'paper')
+	os.makedirs(paper, exist_ok=True)
 	if rows:
-		methods_table(rows, args.policy, best_known(args.benchmark) if args.benchmark else {}, out)
+		best = best_known(args.benchmark) if args.benchmark else {}
+		methods_table(rows, args.policy, best, out)
 		ablations_table(rows, args.policy, out)
 		scaling_figure(rows, args.policy, out)
+		paper_methods(rows, args.policy, best, paper)
+		paper_ablations(rows, args.policy, paper)
 	if pairs:
 		calibration_table(pairs, out)
 		calibration_figure(pairs, out)
+		paper_calibration(pairs, paper)
+	for figure in ('scaling.pdf', 'calibration.pdf'):
+		if os.path.exists(os.path.join(out, figure)):
+			shutil.copy(os.path.join(out, figure), paper)

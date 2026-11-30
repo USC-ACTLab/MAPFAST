@@ -103,6 +103,8 @@ def solver_runner(benchmarking):
 	from tools.solve_and_visualize import MOVINGAI_SOLVERS, solve
 
 	def run(scen_file, solver, timeout):
+		'''solver: a MAPF Benchmarking solver, or ecbs:W for ECBS with suboptimality factor W.'''
+		solver, _, w = solver.partition(':')
 		with open(scen_file) as f:
 			n = sum(1 for line in f) - 1
 		if solver in MOVINGAI_SOLVERS:
@@ -111,7 +113,7 @@ def solver_runner(benchmarking):
 			problem = standard_benchmark_converter.convert(scen_file, os.path.join(os.path.dirname(scen_file), 'sub.map'), n,
 														   scen_file[:-5] + '.yaml')
 		try:
-			return solve(problem, solver, timeout=timeout, quiet=True, report=False)[0]
+			return solve(problem, solver, w=float(w or 1), timeout=timeout, quiet=True, report=False)[0]
 		finally:
 			if solver == 'reloc' and os.path.exists(reloc_wrappers.cpf_file(scen_file, n)):
 				os.remove(reloc_wrappers.cpf_file(scen_file, n))
@@ -292,8 +294,8 @@ if __name__ == '__main__':
 						help='methods run on every instance (the others: only on the ablation instances)')
 	parser.add_argument('--option', nargs=2, action='append', default=[], metavar=('KEY', 'VALUE'),
 						help='method option, e.g. epsilon 0.05 (numbers are read as floats)')
-	parser.add_argument('--policy', default='bcp2', help='solver of every sub-instance, unless --selector (calibrate: the '
-						'randomized solver; e.g. cbsh2_rtc_chbp)')
+	parser.add_argument('--policy', default='bcp2', help='solver of every sub-instance (ecbs:W: ECBS with factor W), unless '
+						'--selector (calibrate: the randomized solver; e.g. cbsh2_rtc_chbp)')
 	parser.add_argument('--selector', default=None, help='train_gnn.py --save-networks file: pick each sub-instance\'s solver')
 	parser.add_argument('--epoch', type=int, default=None, help='epoch of the selector\'s network')
 	parser.add_argument('--timeout', type=float, default=300)
