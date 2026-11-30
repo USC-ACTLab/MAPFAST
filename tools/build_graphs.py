@@ -42,38 +42,30 @@ def shortest_path(adjacency, start, goal):
 		path.append(parent[path[-1]])
 	return np.array(path)
 
-def build_scenario(task):
-	'''Returns (map graph, scenario paths, {instance: {'scenario', 'agents', 'glob'}}) of one scenario file.'''
-	map_file, scen_file, instances = task
-	obstacles = load_map(map_file)
-	height, width = obstacles.shape
+def map_graph(obstacles):
+	'''Returns (node index per cell, {'edges', 'cells'}, sparse adjacency).'''
 	node, edges = cell_graph(obstacles)
-	cells = len(node[node >= 0])
+	cells = int((node >= 0).sum())
 	adjacency = csr_matrix((np.ones(edges.shape[1], dtype=np.int8), (edges[0], edges[1])), shape=(cells, cells))
-	agents = load_scenario(scen_file)
-	n_max = max(agent_count(i) for i in instances)
-	if n_max > len(agents):
-		raise ValueError('{} has {} agents, fewer than {}'.format(scen_file, len(agents), n_max))
+	return node, {'edges': edges, 'cells': cells}, adjacency
 
-	paths, lengths, detour = [], [], []
-	for start, goal in agents[:n_max]:
-		paths.append(shortest_path(adjacency, node[start[0], start[1]], node[goal[0], goal[1]]))
-		lengths.append(len(paths[-1]) - 1)
-		detour.append(lengths[-1] / max(abs(start[0] - goal[0]) + abs(start[1] - goal[1]), 1))
+def scenario_graph(shape, node, cells, agents, paths, map, scen, instances):
+	'''Returns (scenario, {instance: graph}) of agents [(start, goal)] with their shortest paths; instances: {name: n}, the first n agents.'''
+	height, width = shape
+	lengths = [len(p) - 1 for p in paths]
 	scenario = {
-		'map': map_name(instances[0]),
-		'start': np.array([node[s[0], s[1]] for s, _ in agents[:n_max]], dtype=np.int32),
-		'goal': np.array([node[g[0], g[1]] for _, g in agents[:n_max]], dtype=np.int32),
+		'map': map,
+		'start': np.array([node[s[0], s[1]] for s, _ in agents], dtype=np.int32),
+		'goal': np.array([node[g[0], g[1]] for _, g in agents], dtype=np.int32),
 		'offsets': np.concatenate([[0], np.cumsum([len(p) for p in paths])]).astype(np.int64),
 		'paths': np.concatenate(paths).astype(np.int32),
-		'detour': np.array(detour, dtype=np.float32),
+		'detour': np.array([l / max(abs(s[0] - g[0]) + abs(s[1] - g[1]), 1) for l, (s, g) in zip(lengths, agents)],
+						   dtype=np.float32),
 	}
-
 	graphs = {}
-	for instance in instances:
-		n = agent_count(instance)
+	for instance, n in instances.items():
 		visits = np.bincount(scenario['paths'][:scenario['offsets'][n]], minlength=cells)
-		graphs[instance] = {'scenario': scen_name(instance), 'agents': n, 'glob': np.array([
+		graphs[instance] = {'scenario': scen, 'agents': n, 'glob': np.array([
 			math.log(n),
 			math.log(cells),
 			n / cells,
@@ -82,7 +74,22 @@ def build_scenario(task):
 			np.maximum(visits - 1, 0).sum() / max(visits.sum(), 1),
 			math.log(height * width),
 		], dtype=np.float32)}
-	return {'edges': edges, 'cells': cells}, scenario, graphs
+	return scenario, graphs
+
+def build_scenario(task):
+	'''Returns (map graph, scenario paths, {instance: {'scenario', 'agents', 'glob'}}) of one scenario file.'''
+	map_file, scen_file, instances = task
+	obstacles = load_map(map_file)
+	node, graph, adjacency = map_graph(obstacles)
+	agents = load_scenario(scen_file)
+	n_max = max(agent_count(i) for i in instances)
+	if n_max > len(agents):
+		raise ValueError('{} has {} agents, fewer than {}'.format(scen_file, len(agents), n_max))
+	agents = agents[:n_max]
+	paths = [shortest_path(adjacency, node[s[0], s[1]], node[g[0], g[1]]) for s, g in agents]
+	scenario, graphs = scenario_graph(obstacles.shape, node, graph['cells'], agents, paths, map_name(instances[0]),
+									  scen_name(instances[0]), {i: agent_count(i) for i in instances})
+	return graph, scenario, graphs
 
 if __name__ == '__main__':
 	parser = argparse.ArgumentParser(description='Build the GNN graphs of every instance of a dataset from the MovingAI files')

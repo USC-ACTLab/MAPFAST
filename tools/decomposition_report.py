@@ -1,0 +1,192 @@
+'''
+Tables (LaTeX + markdown) and figures (PNG + PDF) of a tools/decomposition_experiment.py run:
+python tools/decomposition_report.py OUT [--benchmark RESULTS.csv] [--out DIR (default OUT/report)] [--policy selector]
+'''
+import argparse
+import csv
+import os
+import warnings
+
+import numpy as np
+import scipy.stats
+
+from movingai import MAP_FAMILIES, agent_count, map_family
+from plots import SERIES_1, SERIES_2, SERIES_3, SERIES_4, SERIES_5, SERIES_7, SERIES_8, TEXT_2, plt
+
+FAMILY_COLORS = dict(zip(MAP_FAMILIES, (SERIES_1, SERIES_4, SERIES_3, SERIES_2, SERIES_5, SERIES_7, SERIES_8)))
+NOT_BEST_KNOWN = ('mapf_prioritized_sipp', 'ecbs')
+# main methods as (method, policy label): the selector's policy is substituted for 'selector'
+MAIN = [('whole', 'bcp2', 'Best single solver'), ('whole', 'selector', 'Selector'), ('standley', 'selector', 'Selector + ID [Standley]'),
+		('layered', 'selector', 'Selector + LayeredMAPF'), ('routing', 'selector', 'Selector + random intermediate routing'),
+		('pid', 'selector', 'Selector + PID (ours)')]
+ABLATIONS = [('Partitioning', [('pid', 'Louvain (max modularity)'), ('pid_stoer_wagner', 'Stoer-Wagner min cut'),
+								('pid_karger', 'Karger min cut'), ('pid_components', 'Connected components')]),
+			 ('Edge weights', [('pid', '$P_{npc}$'), ('naive_time', 'Unweighted (ID-style)'), ('naive_space', 'Space only')]),
+			 ('Collision resolution', [('pid', 'Merge'), ('pid_restart', 'Randomized restart')]),
+			 ('Layered', [('layered', 'Sequential'), ('layered_parallel', 'Parallel')])]
+
+def read_csv(path):
+	if not os.path.exists(path):
+		print('skipping missing', path)
+		return None
+	with open(path) as f:
+		return list(csv.DictReader(f))
+
+def number(row, key):
+	return float(row[key]) if row[key] != '' else np.nan
+
+def mean(values):
+	values = [v for v in values if not np.isnan(v)]
+	return np.mean(values) if values else np.nan
+
+def best_known(path):
+	'''{instance: lowest SoC of an optimal solver}.'''
+	best = {}
+	for row in read_csv(path) or []:
+		if row['seconds'] != '' and row['cost'] != '' and row['solver'] not in NOT_BEST_KNOWN:
+			best[row['map']] = min(best.get(row['map'], np.inf), float(row['cost']))
+	return best
+
+def select(rows, method, policy):
+	return {r['instance']: r for r in rows if r['method'] == method and r['policy'] == policy}
+
+def format_cell(value, digits=2):
+	return '-' if np.isnan(value) else '{:.{}f}'.format(value, digits)
+
+def write_table(header, rows, base, caption):
+	'''Markdown to `base`.md and stdout, LaTeX to `base`.tex; a None row is a rule.'''
+	md = ['| ' + ' | '.join(header) + ' |', '|' + '---|' * len(header)]
+	tex = ['\\begin{table}[t]', '\\centering', '\\caption{' + caption + '}', '\\begin{tabular}{l' + 'r' * (len(header) - 1) + '}',
+		   '\\toprule', ' & '.join(header) + ' \\\\', '\\midrule']
+	for row in rows:
+		md.append('| ' + ' | '.join(row) + ' |' if row else '')
+		tex.append(' & '.join(c.replace('_', '\\_') for c in row) + ' \\\\' if row else '\\midrule')
+	tex += ['\\bottomrule', '\\end{tabular}', '\\end{table}']
+	md = [line for line in md if line]
+	with open(base + '.md', 'w') as f:
+		f.write('\n'.join(md) + '\n')
+	with open(base + '.tex', 'w') as f:
+		f.write('\n'.join(tex) + '\n')
+	print('\n' + caption + '\n' + '\n'.join(md))
+
+def methods_table(rows, policy, best, out):
+	main = [(m, policy if p == 'selector' else p, label) for m, p, label in MAIN]
+	runs = [(label, select(rows, m, p)) for m, p, label in main]
+	runs = [(label, run) for label, run in runs if run]
+	table = []
+	for block in ('test', 'large', 'all'):
+		runs_block = [(label, {i: r for i, r in run.items() if block == 'all' or r['set'] == block}) for label, run in runs]
+		if not any(run for _, run in runs_block):
+			continue
+		common = set.intersection(*(set(i for i, r in run.items() if r['solved'] == '1') for _, run in runs_block))
+		min_makespan = {i: np.nanmin([number(run[i], 'makespan') for _, run in runs_block]) for i in common}
+		table.append(None)
+		for label, run in runs_block:
+			solved = [r for r in run.values() if r['solved'] == '1']
+			soc = mean([number(run[i], 'soc') / best[i] for i in common if i in best])
+			makespan = mean([number(run[i], 'makespan') / min_makespan[i] for i in common])
+			table.append([block, label, format_cell(len(solved) / max(len(run), 1)), format_cell(sum(float(r['seconds']) for r in run.values()) / 60, 1),
+						  format_cell(soc, 3), format_cell(makespan, 3), format_cell(mean([number(r, 'max_group') for r in solved]), 1),
+						  format_cell(mean([number(r, 'groups') for r in run.values()]), 1), format_cell(mean([number(r, 'replanned') for r in run.values()]), 1)])
+	header = ['Set', 'Method', 'Success', 'Runtime (min)', 'SoC ratio', 'Makespan ratio', 'Max sub-inst.', '# Sub-inst.', 'Recomp.']
+	write_table(header, table[1:], os.path.join(out, 'table_methods'),
+				'Table III: methods on the test and large instances (ratios over the instances all methods solve)')
+
+def ablations_table(rows, policy, out):
+	ablation_methods = {r['method'] for r in rows} - {m for m, _, _ in MAIN}
+	instances = {r['instance'] for r in rows if r['method'] in ablation_methods and r['policy'] == policy}
+	if not instances:
+		return print('skipping the ablations: no ablation rows')
+	table = []
+	for group, variants in ABLATIONS:
+		for method, label in variants:
+			run = {i: r for i, r in select(rows, method, policy).items() if i in instances}
+			if run:
+				table.append([group, label, format_cell(np.mean([r['solved'] == '1' for r in run.values()])),
+							  format_cell(sum(float(r['seconds']) for r in run.values()) / 60, 1), format_cell(mean([number(r, 'replanned') for r in run.values()]), 1)])
+		table.append(None)
+	write_table(['Component', 'Variant', 'Success', 'Runtime (min)', 'Recomp.'], table[:-1], os.path.join(out, 'table_ablations'),
+				'Table IV: ablations on {} instances'.format(len(instances)))
+
+def calibration_table(pairs, out):
+	table = []
+	for family in MAP_FAMILIES + ('All',):
+		subset = [p for p in pairs if family == 'All' or p['family'] == family]
+		if not subset:
+			continue
+		naive, empirical = (np.array([float(p[k]) for p in subset]) for k in ('naive', 'empirical'))
+		with warnings.catch_warnings():
+			warnings.simplefilter('ignore')
+			pearson, spearman = (scipy.stats.pearsonr(naive, empirical)[0], scipy.stats.spearmanr(naive, empirical)[0]) if len(subset) > 1 else (np.nan, np.nan)
+		table.append([family, format_cell(pearson), format_cell(spearman), format_cell(np.abs(naive - empirical).mean(), 3), str(len(subset)),
+					  format_cell(np.mean([p['sampler'] == 'uniform' for p in subset]))])
+	write_table(['Map family', 'Pearson r', 'Spearman rho', 'MAE', '# pairs', 'Uniform'], table, os.path.join(out, 'table_calibration'),
+				'Table II: naive vs empirical collision probability')
+
+def calibration_figure(pairs, out):
+	fig, ax = plt.subplots(figsize=(4.2, 4.2))
+	ax.plot([0, 1], [0, 1], color=TEXT_2, linewidth=1, linestyle='--')
+	for family in MAP_FAMILIES:
+		color = FAMILY_COLORS[family]
+		if any(p['family'] == family for p in pairs):
+			ax.scatter([], [], s=22, color=color, label=family)
+		for filled in (True, False):
+			subset = [p for p in pairs if p['family'] == family and (p['sampler'] == 'uniform') == filled]
+			ax.scatter([float(p['naive']) for p in subset], [float(p['empirical']) for p in subset], s=22, linewidths=1.2, alpha=0.8,
+					   facecolors=color if filled else 'none', edgecolors=color)
+	ax.scatter([], [], s=22, facecolors=TEXT_2, edgecolors=TEXT_2, label='uniform sampler')
+	ax.scatter([], [], s=22, facecolors='none', edgecolors=TEXT_2, label='solver / mixed')
+	ax.set(xlabel='Naive collision probability', ylabel='Empirical collision probability', xlim=(-0.02, 1.02), ylim=(-0.02, 1.02), aspect='equal')
+	ax.legend(fontsize=7, loc='upper left', ncol=2)
+	save_both(fig, os.path.join(out, 'calibration'))
+
+def save_both(fig, base):
+	fig.tight_layout()
+	for extension in ('png', 'pdf'):
+		fig.savefig(base + '.' + extension, dpi=150, bbox_inches='tight')
+	plt.close(fig)
+	print('wrote', base + '.png/.pdf')
+
+def scaling_figure(rows, policy, out):
+	runs = [(label, select(rows, m, policy if p == 'selector' else p)) for m, p, label in MAIN]
+	runs = [(label, run) for label, run in runs if run]
+	counts = sorted({agent_count(i) for _, run in runs for i in run})
+	edges = [50, 100, 150, 200, 300, 400, 500, np.inf]
+	bins = [[c for c in counts if (edges[k - 1] if k else 0) < c <= edges[k]] for k in range(len(edges))]
+	bins = [b for b in bins if b]
+	labels = ['{}-{}'.format(b[0], b[-1]) if len(b) > 1 else str(b[0]) for b in bins]
+	colors = [SERIES_1, SERIES_2, SERIES_3, SERIES_4, SERIES_7, SERIES_8]
+	fig, axes = plt.subplots(1, 2, figsize=(10, 4))
+	for (label, run), color, marker in zip(runs, colors, 'osD^vP'):
+		columns = [[r for i, r in run.items() if agent_count(i) in b] for b in bins]
+		xs = [k for k, c in enumerate(columns) if c]
+		axes[0].plot(xs, [np.mean([r['solved'] == '1' for r in columns[k]]) for k in xs], marker=marker, color=color, markersize=5, label=label)
+		axes[1].plot(xs, [np.mean([float(r['seconds']) for r in columns[k]]) for k in xs], marker=marker, color=color, markersize=5, label=label)
+	for ax, title, ylabel in zip(axes, ('Success rate', 'Mean runtime'), ('Fraction solved', 'Seconds (failures at the time limit)')):
+		ax.set_title(title)
+		ax.set_xlabel('Number of agents')
+		ax.set_ylabel(ylabel)
+		ax.set_xticks(range(len(bins)), labels)
+	axes[0].set_ylim(-0.02, 1.02)
+	axes[1].set_yscale('log')
+	axes[0].legend(fontsize=8, loc='lower left')
+	save_both(fig, os.path.join(out, 'scaling'))
+
+if __name__ == '__main__':
+	parser = argparse.ArgumentParser()
+	parser.add_argument('experiment', help='decomposition_experiment.py output folder')
+	parser.add_argument('--benchmark', help='MAPF Benchmarking results.csv, for the best known SoC')
+	parser.add_argument('--out', help='default: <experiment>/report')
+	parser.add_argument('--policy', default='selector', help='the policy of the selector rows')
+	args = parser.parse_args()
+	out = args.out or os.path.join(args.experiment, 'report')
+	os.makedirs(out, exist_ok=True)
+	rows = read_csv(os.path.join(args.experiment, 'results.csv'))
+	pairs = [p for p in read_csv(os.path.join(args.experiment, 'calibration.csv')) or [] if p['empirical'] != '']
+	if rows:
+		methods_table(rows, args.policy, best_known(args.benchmark) if args.benchmark else {}, out)
+		ablations_table(rows, args.policy, out)
+		scaling_figure(rows, args.policy, out)
+	if pairs:
+		calibration_table(pairs, out)
+		calibration_figure(pairs, out)

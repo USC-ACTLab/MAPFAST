@@ -24,6 +24,14 @@ The solvers come from these libraries, built and benchmarked by the MAPF Benchma
 
 The problem instances are the [MovingAI MAPF benchmarks](https://movingai.com/benchmarks/mapf.html). All solvers return optimal solutions except `ecbs` (bounded-suboptimal) and `mapf_prioritized_sipp` (neither optimal nor complete).
 
+**Independence detection** (`tools/decompose.py`) splits an instance into groups of agents solved in parallel, each by the selector's pick, merging groups whose solutions collide until they are independent; the groups come from the agents' naive collision probabilities (their shortest paths' multi-valued decision diagrams). Baselines, reimplemented:
+
+> Trevor Standley. "Finding Optimal Solutions to Cooperative Pathfinding Problems." *AAAI 2010* (simple independence detection).
+>
+> Zhuo Yao, Wei Wang and Yueri Cai. "LayeredMAPF: a decomposition of MAPF instance to reduce solving costs." [arXiv:2404.12773](https://arxiv.org/abs/2404.12773) ([code](https://github.com/JoeYao-bit/LayeredMAPF), MIT).
+
+Partitions use NetworkX's Louvain communities (Blondel et al., 2008) and Stoer–Wagner minimum cut (Stoer and Wagner, 1997), and Karger's (1993) random contraction.
+
 Results and the history of each experiment are in [experiments/EXPERIMENTS.md](experiments/EXPERIMENTS.md).
 
 ## Layout
@@ -31,7 +39,7 @@ Results and the history of each experiment are in [experiments/EXPERIMENTS.md](e
 | Folder | Contents |
 |---|---|
 | `models/` | `MAPFAST.py` and `utils.py` (model), `main.py` (train/test), `jev_baseline.py` (Jev baseline), `gnn.py` and `train_gnn.py` (GNN selector) |
-| `tools/` | `benchmark_dataset.py`, `derive_dataset.py` (build datasets), `build_graphs.py` (GNN graphs), `plots.py` (evaluate), `latency.py` (a selector's time per instance, GNN or CNN, counted in every total runtime), `headroom.py` (where the oracle saves time over the best single solver), `movingai.py` (MovingAI files and instance names) |
+| `tools/` | `benchmark_dataset.py`, `derive_dataset.py` (build datasets), `build_graphs.py` (GNN graphs), `plots.py` (evaluate), `latency.py` (a selector's time per instance, GNN or CNN, counted in every total runtime), `selector.py` (a saved GNN picking solvers for groups of agents), `decompose.py`, `decomposition_experiment.py`, `decomposition_report.py` (independence detection, its experiments and tables), `headroom.py` (where the oracle saves time over the best single solver), `movingai.py` (MovingAI files and instance names) |
 | `scripts/` | Slurm jobs: `generate_benchmark.sh`, `train.sh`, `compare.sh`, `sweep_gnn.sh` |
 | `datasets/` | `<benchmark>/<portfolio>/[<variant>/]`, e.g. `movingai_10-500-agents_300s/ten-solvers/gnn`: `config.json`, solver times, agents, maps and images |
 | `experiments/` | Logs, graphs and predictions of each round |
@@ -56,6 +64,14 @@ Run everything from this folder.
    ```
    - `scripts/train.sh` creates the Python environment (`pytorch.venvsource/`) on its first run.
    - To run one model by hand: `python models/main.py -C <dataset>` to train, add `-T 0` to test, then `python tools/plots.py -C <dataset>`.
+
+4. **Independence detection** (needs a network saved by `train_gnn.py --save-networks`; see `experiments/round_8/round8.sh`):
+   ```bash
+   python tools/decomposition_experiment.py instances OUT --dataset datasets/movingai_10-500-agents_300s/ten-solvers --results RESULTS.csv
+   python tools/decomposition_experiment.py run OUT --selector NETWORK.pt --epoch 32 --results RESULTS.csv --shard 0 --shards 40
+   python tools/decomposition_experiment.py calibrate OUT --policy cbsh2_rtc_chbp
+   python tools/decomposition_experiment.py merge OUT && python tools/decomposition_report.py OUT --benchmark RESULTS.csv
+   ```
 
 ## Notes
 

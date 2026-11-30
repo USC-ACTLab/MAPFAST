@@ -1,0 +1,58 @@
+#!/bin/bash
+# Round 8 (see experiments/EXPERIMENTS.md): independence detection on top of the selector. From MAPFAST on the cluster:
+#   mkdir -p experiments/round_8/logs && bash experiments/round_8/round8.sh selector    # GPU, ~2 h: the selector's weights
+#   SELECTOR_JOB=<its job id> bash experiments/round_8/round8.sh                        # everything else
+# Instances: the test split plus 200 unsolved instances of 250-500 agents. Calibration starts at once; the methods
+# (tools/decompose.py, run by tools/decomposition_experiment.py) wait for the selector; a last job merges and reports.
+set -eo pipefail
+cd ~/MAPFASTv2
+D=datasets/movingai_10-500-agents_300s/ten-solvers
+R=experiments/round_8
+OUT=$R/decomposition
+LOGS=$R/logs
+BENCH=~/MAPF-Benchmarking
+RESULTS=$BENCH/experiments/movingai_10-500-agents_300s_bcp1-lazycbs/results.csv
+SELECTOR=$R/selector/sage_h64_l3_lr0.001_paths_runtime/fold1of5.pt
+# round 7's choice for this network (small, paths/runtime, first fold network only)
+EPOCH=$(python3 -c "import json; print(json.load(open('experiments/round_7/inference/small_single/sage_h64_l3_lr0.001_paths_runtime/results.json'))['epoch'])")
+SHARDS=${SHARDS:-40}
+CALIBRATION_SHARDS=${CALIBRATION_SHARDS:-16}
+setup="module load boost yaml-cpp gurobi && source pytorch.venvsource/bin/activate && export MPLBACKEND=Agg"
+EXPERIMENT="python -u tools/decomposition_experiment.py"
+COMMON="--benchmarks $BENCH/benchmarks --benchmarking $BENCH --results $RESULTS --timeout 300"
+mkdir -p $LOGS $OUT
+
+case "$1" in
+selector)
+	# round 7's best selector (small paths/runtime network, first fold only), retrained to keep its weights
+	sbatch -J round8_selector -o "$LOGS/%x_%j.out" -e "$LOGS/%x_%j.err" -p gpu --gres=gpu:1 --cpus-per-task=2 \
+		--mem=16G --time=3:00:00 --wrap "source pytorch.venvsource/bin/activate && python -u models/train_gnn.py train $D \
+		--config-index sage_h128_l4_lr0.001_paths_runtime --set hidden=64 --set layers=3 --out $R/selector --folds 5 \
+		--fold 1 --save-networks"
+	;;
+"")
+	source pytorch.venvsource/bin/activate
+	python -c "import networkx" 2>/dev/null || pip install --no-cache-dir networkx
+	[ -f $OUT/instances.csv ] || $EXPERIMENT instances $OUT --dataset $D --results $RESULTS
+	# no solver but the randomized one (cbsh2_rtc_chbp) for groups whose uniform solutions are too rare
+	calibration=$(sbatch --parsable -J round8_calibration --array=0-$((CALIBRATION_SHARDS - 1)) -o "$LOGS/%x_%a.out" \
+		-e "$LOGS/%x_%a.err" --open-mode=append --cpus-per-task=1 --mem=8G --time=6:00:00 \
+		--wrap "$setup && $EXPERIMENT calibrate $OUT $COMMON --policy cbsh2_rtc_chbp --shard \$SLURM_ARRAY_TASK_ID --shards $CALIBRATION_SHARDS")
+	# one (instance, method) at a time with 12 solvers at once; the ablations only on the ablation instances
+	methods=$(sbatch --parsable -J round8_methods ${SELECTOR_JOB:+--dependency=afterok:$SELECTOR_JOB} --array=0-$((SHARDS - 1)) \
+		-o "$LOGS/%x_%a.out" -e "$LOGS/%x_%a.err" --open-mode=append --nodes=1 --cpus-per-task=12 --mem=96G --time=8:00:00 \
+		--wrap "$setup && $EXPERIMENT run $OUT $COMMON --selector $SELECTOR --epoch $EPOCH --workers 12 \
+		--methods whole standley layered routing pid pid_stoer_wagner pid_karger pid_components pid_restart naive_space naive_time layered_parallel \
+		--shard \$SLURM_ARRAY_TASK_ID --shards $SHARDS")
+	sbatch -J round8_report --dependency=afterany:$calibration:$methods -o "$LOGS/%x_%j.out" -e "$LOGS/%x_%j.err" \
+		--cpus-per-task=1 --mem=8G --time=1:00:00 $R/round8.sh report
+	echo "calibration: array $calibration, methods: array $methods (resubmit either with the same command to resume)"
+	;;
+report)
+	source pytorch.venvsource/bin/activate
+	# best single solver: always bcp2, its benchmarked seconds
+	$EXPERIMENT run $OUT $COMMON --policy bcp2 --methods whole
+	$EXPERIMENT merge $OUT
+	python tools/decomposition_report.py $OUT --benchmark $RESULTS
+	;;
+esac

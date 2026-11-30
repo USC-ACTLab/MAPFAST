@@ -186,3 +186,15 @@ Changes from round 5 (same `ten-solvers` dataset, split and 5 folds):
 - **Unoptimized against optimized:** round 5's `paths`/`runtime` model with round 5's pipeline (timed from commit `1c0f1b91f`), the same configuration retrained with the new one, and the small network, each with five networks or one; MAPFASTv2 with its CNN's time.
 
 Results: _to fill in_.
+
+## Round 8: independence detection
+
+New: solve an instance as groups of agents, each group by the selector's pick, merging groups whose plans conflict until they are independent (`tools/decompose.py`); runtimes are wall clock including decomposition and selection, 12 solvers at once, 300 s.
+
+- **Selector:** round 7's small `paths`/`runtime` network, first fold only (epoch 32), retrained to save its weights (`train_gnn.py --save-networks --fold 1`).
+- **Instances:** the 1,647 test instances plus 200 instances of 250–500 agents that no solver solved (stratified by map); ablations and calibration on 300 of them.
+- **Methods:** no decomposition (bcp2; the selector); Standley's simple ID (one merge at a time); LayeredMAPF (reimplemented: static-obstacle mode, levels compressed, no cluster bi-partitioning); random intermediate routing; PID (ours): groups from Louvain communities of the agents' naive collision graph (expected conflicts of uniformly random shortest paths, edges with probability < 0.01 dropped), every disjoint conflicting pair merged at once.
+- **Ablations:** Stoer–Wagner or Karger minimum cuts (at most 1 expected conflict cut in all), components only, a randomized restart before merging, groups from shared cells or conflicts of the shortest paths (no probabilities), LayeredMAPF's levels solved at once.
+- **Calibration:** naive collision probability of pairs of PID's groups (up to 8 agents) against conflicts between 100 uniformly random solutions (rejection sampling), or 20 from CBSH2-RTC with the agents in random order.
+
+Results: _to fill in_.

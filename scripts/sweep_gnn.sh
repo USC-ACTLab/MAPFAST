@@ -14,8 +14,8 @@ submit_graphs() {
 	[ -f "$GRAPHS" ] && { echo "graphs: $GRAPHS exists" >&2; return; }
 	local id
 	id=$(sbatch --parsable -J "build_graphs_$NAME" -o "$LOGS/%x_%j.out" -e "$LOGS/%x_%j.err" \
-		--nodes=1 --cpus-per-task=16 --time=4:00:00 --mem=32G \
-		--wrap "source pytorch.venvsource/bin/activate && python -u tools/build_graphs.py $DATASET --benchmarks $BENCH/benchmarks --jobs 16")
+		--nodes=1 --cpus-per-task=4 --time=0:30:00 --mem=8G \
+		--wrap "source pytorch.venvsource/bin/activate && python -u tools/build_graphs.py $DATASET --benchmarks $BENCH/benchmarks --jobs 4")
 	echo "graphs: job $id builds $GRAPHS" >&2
 	echo "$id"
 }
@@ -26,7 +26,7 @@ submit_sweep() {
 	configs=$(python -u models/train_gnn.py list)
 	id=$(sbatch --parsable -J "gnn_$NAME" "${after[@]}" --array="0-$((configs - 1))%$PARALLEL" \
 		-o "$LOGS/%x_%A_%a.out" -e "$LOGS/%x_%A_%a.err" \
-		-p gpu --gres=gpu:1 --nodes=1 --cpus-per-task=4 --time=${TRAIN_TIME:-12:00:00} --mem=48G \
+		-p gpu --gres=gpu:1 --nodes=1 --cpus-per-task=2 --time=${TRAIN_TIME:-14:00:00} --mem=16G \
 		--wrap "source pytorch.venvsource/bin/activate && python -u models/train_gnn.py train $DATASET --config-index \$SLURM_ARRAY_TASK_ID --out $OUT --epochs $EPOCHS --folds $FOLDS")
 	echo "sweep: job array $id, $configs configurations, at most $PARALLEL at once, logs $LOGS/gnn_${NAME}_${id}_<index>.out" >&2
 	echo "$id"
@@ -36,7 +36,7 @@ submit_sweep() {
 submit_select() {
 	local id
 	id=$(sbatch --parsable -J "select_gnn_$NAME" --dependency="afterany:$1" -o "$LOGS/%x_%j.out" -e "$LOGS/%x_%j.err" \
-		--time=0:15:00 --mem=8G --cpus-per-task=1 \
+		--time=0:15:00 --mem=2G --cpus-per-task=1 \
 		--mail-type=END,FAIL --mail-user=milan_capoor@brown.edu \
 		--wrap "set -e; source pytorch.venvsource/bin/activate
 [ -f $DATASET/$VARIANT/config.json ] || python -u tools/derive_dataset.py $DATASET --name ${REL}/$VARIANT
@@ -55,7 +55,8 @@ LOGS="${LOGS:-$OUT}"
 BENCH=$(readlink -f "${BENCH:-$HOME/MAPF-Benchmarking}")
 EPOCHS="${EPOCHS:-40}"
 FOLDS="${FOLDS:-1}"
-PARALLEL="${PARALLEL:-8}"
+# the account runs about 2 GPU jobs at once
+PARALLEL="${PARALLEL:-2}"
 VARIANT="${VARIANT:-gnn}"
 GRAPHS="$DATASET/graphs.pkl"
 

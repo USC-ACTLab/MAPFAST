@@ -154,6 +154,7 @@ def fit(train_names, valid_names, test_names, data, graphs, config, args, device
 	schedule = torch.optim.lr_scheduler.OneCycleLR(optimizer, config['lr'], total_steps=args.epochs * len(runs))
 
 	result = {'valid': [], 'test': [], 'loss': []}
+	states = []
 	for epoch in range(args.epochs):
 		net.train()
 		random.shuffle(runs)
@@ -171,11 +172,14 @@ def fit(train_names, valid_names, test_names, data, graphs, config, args, device
 		result['valid'].append(valid_outputs)
 		result['test'].append(test_outputs)
 		result['loss'].append(total / len(order))
+		if args.save_networks:
+			states.append({k: v.detach().cpu().clone() for k, v in net.state_dict().items()})
 		valid = score(valid_outputs.argmax(1), valid_names, data)
 		print('Epoch {} | loss {:.4f} | validation: speedup {:.4f} over always {} | accuracy {:.4f}'.format(
 			epoch, total / len(order), valid['speedup'], data['solvers'][data['default']], valid['accuracy']), flush=True)
+	networks = {'states': states, 'global_stats': [torch.from_numpy(a) for a in global_stats], 'config': config, 'solvers': data['solvers']} if states else {}
 	return {**{k: np.array(v) for k, v in result.items()}, 'seconds': seconds,
-			'parameters': sum(p.numel() for p in net.parameters())}
+			'parameters': sum(p.numel() for p in net.parameters())}, networks
 
 def train(args):
 	configs = {config_name(c): c for c in configurations()}
@@ -190,12 +194,14 @@ def train(args):
 	print('Configuration {}: {} on {}'.format(args.config_index, name, device), flush=True)
 
 	train_names, valid_names, test_names, dataset_config, yaml_details = split(args.dataset)
-	graph_file = args.graphs or os.path.join(args.dataset, 'graphs.pkl')
-	with open(graph_file, 'rb') as f:
-		graphs = pickle.load(f)
-	missing = [n for n in train_names + valid_names + test_names if n not in graphs['instances']]
-	if missing:
-		raise SystemExit('{} instances have no graph in {}, e.g. {}'.format(len(missing), graph_file, missing[0]))
+	graphs = None
+	if not args.rescore:
+		graph_file = args.graphs or os.path.join(args.dataset, 'graphs.pkl')
+		with open(graph_file, 'rb') as f:
+			graphs = pickle.load(f)
+		missing = [n for n in train_names + valid_names + test_names if n not in graphs['instances']]
+		if missing:
+			raise SystemExit('{} instances have no graph in {}, e.g. {}'.format(len(missing), graph_file, missing[0]))
 	if args.limit:
 		train_names, valid_names, test_names = train_names[:args.limit], valid_names[:args.limit // 8], test_names[:args.limit // 8]
 	mapping = dataset_config['mapping']
@@ -222,8 +228,11 @@ def train(args):
 
 	fits = []
 	for i, (fold_train, fold_valid) in enumerate(parts):
+		if args.fold and args.fold != i + 1:
+			continue
 		path = os.path.join(out, 'fold{}of{}.npz'.format(i + 1, len(parts)))
-		if os.path.exists(path) and np.load(path)['loss'].shape == (args.epochs,):
+		weights = path[:-4] + '.pt'
+		if os.path.exists(path) and np.load(path)['loss'].shape == (args.epochs,) and (not args.save_networks or os.path.exists(weights)):
 			print('Fold {}/{}: done before ({})'.format(i + 1, len(parts), path), flush=True)
 		elif args.rescore:
 			raise SystemExit('{} is not trained (--rescore never trains)'.format(path))
@@ -231,9 +240,15 @@ def train(args):
 			print('Fold {}/{}: training on {}, validating on {} instances'.format(
 				i + 1, len(parts), len(fold_train), len(fold_valid)), flush=True)
 			# atomic, so a killed job leaves no truncated fold to resume from
-			np.savez(path + '.tmp.npz', **fit(fold_train, fold_valid, test_names, data, graphs, config, args, device))
+			outputs, networks = fit(fold_train, fold_valid, test_names, data, graphs, config, args, device)
+			if networks:
+				torch.save(networks, weights + '.tmp')
+				os.replace(weights + '.tmp', weights)
+			np.savez(path + '.tmp.npz', **outputs)
 			os.replace(path + '.tmp.npz', path)
 		fits.append(dict(np.load(path)))
+	if args.fold:
+		return
 
 	valid_outputs = np.concatenate([f['valid'] for f in fits], axis=1)
 	history = []
@@ -325,6 +340,9 @@ if __name__ == '__main__':
 	p.add_argument('--rescore', action='store_true', help='Only score the trained folds again; fail if one is missing')
 	p.add_argument('--latency', default=None, help='tools/latency.py file: count the selector\'s seconds on every instance')
 	p.add_argument('--networks', type=int, default=None, help='Networks averaged for the test picks (default: all folds\')')
+	p.add_argument('--save-networks', action='store_true', help='Also save each fold\'s network after every epoch '
+				   '(fold<i>of<K>.pt, read by tools/selector.py)')
+	p.add_argument('--fold', type=int, default=None, help='Only train fold i (1-based) and stop')
 	p.add_argument('--group', choices=['scenario', 'map'], default=None, help='Keep each scenario file or map in one '
 				   'fold (default: split instances)')
 	p = commands.add_parser('select', help='Rank the trained configurations and keep the best')
