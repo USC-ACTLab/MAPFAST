@@ -3,8 +3,9 @@
 #   mkdir -p experiments/round_8/logs && bash experiments/round_8/round8.sh selector    # GPU, ~2 h: the selector's weights
 #   SELECTOR_JOB=<its job id> bash experiments/round_8/round8.sh                        # everything else
 #   bash experiments/round_8/round8.sh ecbs                                             # every method with ECBS (w = 1.5)
-#   CALIBRATION_JOB=<id> bash experiments/round_8/round8.sh improve                     # PID+, its ablations, full ID,
+#   CALIBRATION_JOB=<id> SELECTOR_JOB=<id> bash experiments/round_8/round8.sh improve    # PID+, its ablations, full ID,
 #       dynamic LayeredMAPF, calibrated probabilities, the selector on sub-instances; then merges and reports again
+#   SELECTOR_JOB=<id> AFTER=<ids> bash experiments/round_8/round8.sh calibration    # calibration (and its fit) again
 # Instances: the test split plus 200 unsolved instances of 250-500 agents. Calibration starts at once; the methods
 # (tools/decompose.py, run by tools/decomposition_experiment.py) wait for the selector; a last job merges and reports.
 set -eo pipefail
@@ -25,6 +26,23 @@ EXPERIMENT="python -u tools/decomposition_experiment.py"
 COMMON="--benchmarks $BENCH/benchmarks --benchmarking $BENCH --results $RESULTS --timeout 300"
 mkdir -p $LOGS $OUT
 
+# calibration array (no selector; cbsh2_rtc_chbp samples groups whose uniform solutions are too rare); prints its id
+submit_calibration() {
+	sbatch --parsable -J round8_calibration --array=0-$((CALIBRATION_SHARDS - 1)) -o "$LOGS/%x_%a.out" \
+		-e "$LOGS/%x_%a.err" --open-mode=append --cpus-per-task=1 --mem=8G --time=6:00:00 \
+		--wrap "$setup && $EXPERIMENT calibrate $OUT $COMMON --policy cbsh2_rtc_chbp --shard \$SLURM_ARRAY_TASK_ID --shards $CALIBRATION_SHARDS"
+}
+# after CALIBRATION: fit the calibrated probabilities, then PID with them on the ablation instances; prints its id
+submit_corrected() {
+	local fitted=$(sbatch --parsable -J round8_fit --dependency=afterok:$1 -o "$LOGS/%x_%j.out" -e "$LOGS/%x_%j.err" \
+		--cpus-per-task=1 --mem=8G --time=0:30:00 \
+		--wrap "source pytorch.venvsource/bin/activate && $EXPERIMENT merge $OUT && $EXPERIMENT fit $OUT")
+	sbatch --parsable -J round8_corrected --dependency=afterok:$fitted${SELECTOR_JOB:+:$SELECTOR_JOB} --array=0-9 \
+		-o "$LOGS/%x_%a.out" -e "$LOGS/%x_%a.err" --open-mode=append --nodes=1 --cpus-per-task=12 --mem=96G --time=4:00:00 \
+		--wrap "$setup && $EXPERIMENT run $OUT $COMMON --selector $SELECTOR --epoch $EPOCH --workers 12 --tag _corrected \
+		--methods pid_corrected --main none --option correction $OUT/npc_correction.json --shard \$SLURM_ARRAY_TASK_ID --shards 10"
+}
+
 case "$1" in
 selector)
 	# round 7's best selector (small paths/runtime network, first fold only), retrained to keep its weights
@@ -35,12 +53,10 @@ selector)
 	;;
 "")
 	source pytorch.venvsource/bin/activate
-	python -c "import networkx" 2>/dev/null || pip install --no-cache-dir networkx
+	# networkx: the partitions; pyyaml: MAPF Benchmarking's solver wrappers
+	python -c "import networkx, yaml" 2>/dev/null || pip install --no-cache-dir networkx pyyaml
 	[ -f $OUT/instances.csv ] || $EXPERIMENT instances $OUT --dataset $D --results $RESULTS
-	# no solver but the randomized one (cbsh2_rtc_chbp) for groups whose uniform solutions are too rare
-	calibration=$(sbatch --parsable -J round8_calibration --array=0-$((CALIBRATION_SHARDS - 1)) -o "$LOGS/%x_%a.out" \
-		-e "$LOGS/%x_%a.err" --open-mode=append --cpus-per-task=1 --mem=8G --time=6:00:00 \
-		--wrap "$setup && $EXPERIMENT calibrate $OUT $COMMON --policy cbsh2_rtc_chbp --shard \$SLURM_ARRAY_TASK_ID --shards $CALIBRATION_SHARDS")
+	calibration=$(submit_calibration)
 	# one (instance, method) at a time with 12 solvers at once; the ablations only on the ablation instances
 	methods=$(sbatch --parsable -J round8_methods ${SELECTOR_JOB:+--dependency=afterok:$SELECTOR_JOB} --array=0-$((SHARDS - 1)) \
 		-o "$LOGS/%x_%a.out" -e "$LOGS/%x_%a.err" --open-mode=append --nodes=1 --cpus-per-task=12 --mem=96G --time=8:00:00 \
@@ -67,26 +83,28 @@ improve)
 	source pytorch.venvsource/bin/activate
 	SELECTED="--selector $SELECTOR --epoch $EPOCH --workers 12"
 	# PID+, Standley's full ID and dynamic LayeredMAPF everywhere; PID+'s components on the ablation instances
-	improved=$(sbatch --parsable -J round8_improved --array=0-$((SHARDS - 1)) -o "$LOGS/%x_%a.out" -e "$LOGS/%x_%a.err" \
+	improved=$(sbatch --parsable -J round8_improved ${SELECTOR_JOB:+--dependency=afterok:$SELECTOR_JOB} --array=0-$((SHARDS - 1)) -o "$LOGS/%x_%a.out" -e "$LOGS/%x_%a.err" \
 		--open-mode=append --nodes=1 --cpus-per-task=12 --mem=96G --time=8:00:00 \
 		--wrap "$setup && $EXPERIMENT run $OUT $COMMON $SELECTED --tag _improved \
 		--methods standley_avoid layered_dynamic pid_plus pid_avoid pid_paths pid_runtime pid_race \
 		--main standley_avoid layered_dynamic pid_plus --shard \$SLURM_ARRAY_TASK_ID --shards $SHARDS")
-	# calibrated probabilities: after the calibration, fit, then PID with them on the ablation instances
-	fitted=$(sbatch --parsable -J round8_fit ${CALIBRATION_JOB:+--dependency=afterany:$CALIBRATION_JOB} -o "$LOGS/%x_%j.out" \
-		-e "$LOGS/%x_%j.err" --cpus-per-task=1 --mem=8G --time=0:30:00 \
-		--wrap "source pytorch.venvsource/bin/activate && $EXPERIMENT merge $OUT && $EXPERIMENT fit $OUT")
-	corrected=$(sbatch --parsable -J round8_corrected --dependency=afterok:$fitted --array=0-9 \
-		-o "$LOGS/%x_%a.out" -e "$LOGS/%x_%a.err" --open-mode=append --nodes=1 --cpus-per-task=12 --mem=96G --time=4:00:00 \
-		--wrap "$setup && $EXPERIMENT run $OUT $COMMON $SELECTED --tag _corrected --methods pid_corrected --main none \
-		--option correction $OUT/npc_correction.json --shard \$SLURM_ARRAY_TASK_ID --shards 10")
+	corrected=$(submit_corrected ${CALIBRATION_JOB:?set CALIBRATION_JOB})
 	# every solver (60 s) on three of PID's groups per ablation instance, against the selector's picks
-	groups=$(sbatch --parsable -J round8_groups --array=0-19 -o "$LOGS/%x_%a.out" -e "$LOGS/%x_%a.err" --open-mode=append \
+	groups=$(sbatch --parsable -J round8_groups ${SELECTOR_JOB:+--dependency=afterok:$SELECTOR_JOB} --array=0-19 -o "$LOGS/%x_%a.out" -e "$LOGS/%x_%a.err" --open-mode=append \
 		--nodes=1 --cpus-per-task=12 --mem=32G --time=3:00:00 \
 		--wrap "$setup && $EXPERIMENT groups $OUT $COMMON $SELECTED --timeout 60 --pairs 3 --shard \$SLURM_ARRAY_TASK_ID --shards 20")
-	sbatch -J round8_report --dependency=afterany:$improved:$corrected:$groups${CALIBRATION_JOB:+:$CALIBRATION_JOB} \
+	sbatch -J round8_report --dependency=afterany:$improved:$corrected:$groups \
 		-o "$LOGS/%x_%j.out" -e "$LOGS/%x_%j.err" --cpus-per-task=1 --mem=8G --time=1:00:00 $R/round8.sh report
 	echo "improved: array $improved, corrected: array $corrected, groups: array $groups"
+	;;
+calibration)
+	# calibration again, then the fit and the corrected runs; AFTER=<ids> delays the final report for other jobs too
+	rm -f $OUT/shards/calibration*.csv $OUT/calibration.csv $OUT/npc_correction.json
+	calibration=$(submit_calibration)
+	corrected=$(submit_corrected $calibration)
+	sbatch -J round8_report --dependency=afterany:$corrected${AFTER:+:$AFTER} -o "$LOGS/%x_%j.out" -e "$LOGS/%x_%j.err" \
+		--cpus-per-task=1 --mem=8G --time=1:00:00 $R/round8.sh report
+	echo "calibration: array $calibration, corrected: array $corrected"
 	;;
 report)
 	source pytorch.venvsource/bin/activate
