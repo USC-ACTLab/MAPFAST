@@ -164,6 +164,8 @@ def run(args):
 	instances = read_rows([os.path.join(args.out, 'instances.csv')], lambda r: r['instance'])
 	tasks = [(name, method) for name, row in instances.items() for method in args.methods
 			 if method in args.main or row['ablation'] == '1']
+	# a fixed shuffle: every shard's finished part is a sample of all instances, so partial results are representative
+	random.Random(0).shuffle(tasks)
 	mine = tasks[args.shard::args.shards]
 	shard = '{}{}'.format(args.shard, args.tag)
 	path = os.path.join(args.out, 'shards', 'shard{}.csv'.format(shard))

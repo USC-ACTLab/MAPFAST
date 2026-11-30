@@ -251,6 +251,18 @@ def save_both(fig, base):
 	plt.close(fig)
 	print('wrote', base + '.png/.pdf')
 
+def coverage(rows, policy, out):
+	'''summary.tex: a sentence on how many instances the results cover, for a snapshot of a run still going.'''
+	runs = [select(rows, m, policy if p == 'selector' else p) for _, m, p in PAPER_METHODS]
+	runs = [run for run in runs if run]
+	everyone = set.intersection(*(set(run) for run in runs)) if runs else set()
+	sets = {s: sum(1 for r in rows if r['method'] == 'whole' and r['policy'] == 'bcp2' and r['set'] == s) for s in ('test', 'large')}
+	done = {s: sum(1 for i in everyone if next(r for r in rows if r['instance'] == i)['set'] == s) for s in ('test', 'large')}
+	with open(os.path.join(out, 'summary.tex'), 'w') as f:
+		f.write('These results cover the {} instances ({} of the {} test and {} of the {} large ones) on which every method '
+				'in Table~\\ref{{tab:id}} had finished when this version was written.\n'.format(
+					len(everyone), done['test'], sets['test'], done['large'], sets['large']))
+
 def race_table(rows, policy, out):
 	'''tab:race: what decomposition itself contributes: how often it won the race against the whole instance, and the
 	instances it solves that the selector alone or every solver at once (portfolio) does not.'''
@@ -373,6 +385,7 @@ if __name__ == '__main__':
 		family_figure(rows, args.policy, out)
 		paper_methods(rows, args.policy, best, paper)
 		race_table(rows, args.policy, paper)
+		coverage(rows, args.policy, paper)
 		paper_ablations(rows, args.policy, paper)
 	if pairs:
 		calibration_table(pairs, out)
