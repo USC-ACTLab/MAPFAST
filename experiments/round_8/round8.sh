@@ -5,7 +5,7 @@
 #   bash experiments/round_8/round8.sh ecbs                                             # every method with ECBS (w = 1.5)
 #   CALIBRATION_JOB=<id> SELECTOR_JOB=<id> bash experiments/round_8/round8.sh improve    # PID+, its ablations, full ID,
 #       dynamic LayeredMAPF, calibrated probabilities, the selector on sub-instances; then merges and reports again
-#   SELECTOR_JOB=<id> AFTER=<ids> bash experiments/round_8/round8.sh calibration    # calibration (and its fit) again
+#   SELECTOR_JOB=<id> AFTER=<ids> bash experiments/round_8/round8.sh calibration    # resume calibration, fit again
 #   SELECTOR_JOB=<id> TASKS=0-9 bash experiments/round_8/round8.sh improved           # some improvement tasks again
 # Instances: the test split plus 200 unsolved instances of 250-500 agents. Calibration starts at once; the methods
 # (tools/decompose.py, run by tools/decomposition_experiment.py) wait for the selector; a last job merges and reports.
@@ -108,8 +108,8 @@ improved)
 	echo "improved: array $(submit_improved ${TASKS:?set TASKS, e.g. 0-9})"
 	;;
 calibration)
-	# calibration again, then the fit and the corrected runs; AFTER=<ids> delays the final report for other jobs too
-	rm -f $OUT/shards/calibration*.csv $OUT/calibration.csv $OUT/npc_correction.json
+	# calibration (resumed), then the fit and the corrected runs; AFTER=<ids> delays the final report for other jobs too
+	rm -f $OUT/npc_correction.json
 	calibration=$(submit_calibration)
 	corrected=$(submit_corrected $calibration)
 	sbatch -J round8_report --dependency=afterany:$corrected${AFTER:+:$AFTER} -o "$LOGS/%x_%j.out" -e "$LOGS/%x_%j.err" \
