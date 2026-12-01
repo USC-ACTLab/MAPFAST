@@ -28,9 +28,8 @@ import time
 
 import networkx as nx
 import numpy as np
-from scipy.sparse import coo_matrix, csr_matrix, identity, triu
+from scipy.sparse import coo_matrix, csr_matrix, triu
 from scipy.sparse.csgraph import breadth_first_order, connected_components, dijkstra, minimum_spanning_tree, shortest_path as distances
-from scipy.sparse.linalg import spsolve
 
 from build_graphs import map_graph, shortest_path
 from movingai import load_map, load_scenario
@@ -253,18 +252,28 @@ def mdd(instance, agent):
 		raise Unsolved('no solution')
 	on = np.flatnonzero(d[0] + d[1] == cost)
 	on = on[np.argsort(d[0, on], kind='stable')]
-	layer = d[0, on]
+	layer = d[0, on].astype(np.int64)
 	step = instance.adjacency[on][:, on].tocoo()
 	move = layer[step.col] == layer[step.row] + 1
 	step = csr_matrix((np.ones(move.sum()), (step.row[move], step.col[move])), shape=(len(on), len(on)))
-	# paths from the start (first cell) to each cell (f) and from each cell to the goal (last; b), in topological order
-	unit = identity(len(on), format='csc')
-	last = len(on) - 1
-	f = np.atleast_1d(spsolve((unit - step.T).tocsc(), _unit(len(on), 0), permc_spec='NATURAL'))
-	b = np.atleast_1d(spsolve((unit - step).tocsc(), _unit(len(on), last), permc_spec='NATURAL'))
 	rows, cols = step.nonzero()
-	return ((on, layer.astype(np.int64), f * b / f[last]),
-			(on[rows], on[cols], layer[rows].astype(np.int64), f[rows] * b[cols] / f[last]))
+	cell_bounds = np.searchsorted(layer, np.arange(layer[-1] + 2))
+	move_bounds = np.searchsorted(rows, cell_bounds)
+	# paths to the goal (b, rescaled per layer: counts overflow on big maps) give P(next = v | at u); then P forward
+	b, chance = np.zeros(len(on)), np.zeros(len(rows))
+	b[-1] = 1
+	for l in range(layer[-1] - 1, -1, -1):
+		m, first = slice(move_bounds[l], move_bounds[l + 1]), cell_bounds[l]
+		total = np.bincount(rows[m] - first, b[cols[m]], cell_bounds[l + 1] - first)
+		chance[m] = b[cols[m]] / total[rows[m] - first]
+		b[first:cell_bounds[l + 1]] = total / total.max()
+	p, p_move = np.zeros(len(on)), np.zeros(len(rows))
+	p[0] = 1
+	for l in range(layer[-1]):
+		m, first = slice(move_bounds[l], move_bounds[l + 1]), cell_bounds[l + 1]
+		p_move[m] = p[rows[m]] * chance[m]
+		p[first:cell_bounds[l + 2]] = np.bincount(cols[m] - first, p_move[m], cell_bounds[l + 2] - first)
+	return (on, layer, p), (on[rows], on[cols], layer[rows], p_move)
 
 def diagrams(instance, workers):
 	'''Every agent's mdd, computed by `workers` processes.'''
@@ -274,11 +283,6 @@ def diagrams(instance, workers):
 
 def _diagrams(instance, agents):
 	return [mdd(instance, a) for a in agents]
-
-def _unit(n, i):
-	e = np.zeros(n)
-	e[i] = 1
-	return e
 
 def sample_paths(instance, agent, count, rng, diagram=None):
 	'''`count` uniformly random shortest paths of an agent (cells per timestep), from its MDD.'''
