@@ -90,12 +90,14 @@ selector)
 	;;
 ecbs)
 	# every method with ECBS (w = 1.5) on every group: decomposition against a fast bounded-suboptimal solver
+	# (PID+'s avoiding paths need the improvement arrays' memory)
 	E=$R/decomposition_ecbs
 	mkdir -p $E && cp $OUT/instances.csv $E/
+	methods="single standley standley_avoid layered layered_dynamic routing pid pid_plus"
 	array=$(sbatch --parsable -J round8_ecbs --array=0-19 -o "$LOGS/%x_%a.out" -e "$LOGS/%x_%a.err" --open-mode=append \
-		--nodes=1 --cpus-per-task=12 --mem=32G --time=4:00:00 \
-		--wrap "$setup && $EXPERIMENT run $E $COMMON --policy ecbs:1.5 --workers 12 --methods single standley layered routing pid \
-		--main single standley layered routing pid --shard \$SLURM_ARRAY_TASK_ID --shards 20")
+		--nodes=1 --cpus-per-task=12 --mem=96G --time=8:00:00 \
+		--wrap "$setup && $EXPERIMENT run $E $COMMON --policy ecbs:1.5 --workers 12 --methods $methods \
+		--main $methods --shard \$SLURM_ARRAY_TASK_ID --shards 20")
 	sbatch -J round8_ecbs_report --dependency=afterany:$array -o "$LOGS/%x_%j.out" -e "$LOGS/%x_%j.err" --cpus-per-task=1 \
 		--mem=8G --time=1:00:00 --wrap "source pytorch.venvsource/bin/activate && $EXPERIMENT merge $E && \
 		python tools/decomposition_report.py $E --benchmark $RESULTS --policy ecbs:1.5"

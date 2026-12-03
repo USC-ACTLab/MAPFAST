@@ -119,8 +119,24 @@ PAPER_ABLATIONS = [('Full (ours, PID+)', 'pid_plus'), None, ('\\multicolumn{4}{@
 PAPER_FAMILIES = [('Empty', ('empty',)), ('Random', ('random',)), ('Maze', ('maze',)), ('Room', ('room',)), ('Warehouse', ('warehouse',)),
 				  ('City / game', ('city', 'game')), None, ('All', MAP_FAMILIES)]
 
+def bold_best(header, rows, skip=('Oracle', 'All')):
+	'''Bolds the best shown value of each column whose header has an arrow (ties too); rows labeled `skip` are bounds
+	or totals, not contenders.'''
+	value = lambda cell: float(re.match(r'-?[\d.]+', cell).group()) if re.match(r'-?[\d.]+', cell) else None
+	contenders = [row for row in rows if row and len(row) > 1 and row[0] not in skip]
+	for k, name in enumerate(header.split(' & ')):
+		sign = 1 if '\\uparrow' in name else -1 if '\\downarrow' in name else 0
+		values = [value(row[k]) for row in contenders if value(row[k]) is not None]
+		if sign and values:
+			best = max(sign * v for v in values)
+			for row in contenders:
+				if value(row[k]) is not None and sign * value(row[k]) == best:
+					row[k] = '\\textbf{' + row[k] + '}'
+	return rows
+
 def write_tabular(path, columns, header, rows):
 	'''A booktabs tabular; a None row is a rule.'''
+	rows = bold_best(header, [list(row) if row else row for row in rows])
 	lines = ['\\begin{tabular}{@{}' + columns + '@{}}', '\\toprule', header + ' \\\\', '\\midrule']
 	lines += ['\\midrule' if row is None else ' & '.join(row) + ' \\\\' for row in rows] + ['\\bottomrule', '\\end{tabular}']
 	with open(path, 'w') as f:
@@ -305,24 +321,18 @@ def paired_figure(rows, policy, out):
 	axes[0][0].legend(fontsize=7, loc='upper left', markerscale=2)
 	save_both(fig, os.path.join(out, 'paired'))
 
-def family_figure(rows, policy, out):
-	'''Success rate and mean runtime by map family.'''
-	runs = [(label, select(rows, m, policy if p == 'selector' else p)) for m, p, label in MAIN if m in FIGURE_METHODS]
+def solved_figure(rows, policy, out):
+	'''Instances solved within each time budget, over every map and both sets (a cactus plot).'''
+	runs = [(label, select(rows, m, policy if p == 'selector' else p)) for m, p, label in MAIN if m in FIGURE_METHODS or p == 'bcp2']
 	runs = [(label, run) for label, run in runs if run]
-	families = [f for f in MAP_FAMILIES if any(map_family(i) == f for _, run in runs for i in run)]
-	fig, axes = plt.subplots(1, 2, figsize=(10, 3.6))
-	width = 0.8 / max(len(runs), 1)
-	for k, ((label, run), color) in enumerate(zip(runs, (SERIES_1, SERIES_2, SERIES_3, SERIES_4, SERIES_5, SERIES_7, SERIES_8))):
-		columns = [[r for i, r in run.items() if map_family(i) == f] for f in families]
-		x = np.arange(len(families)) + (k - (len(runs) - 1) / 2) * width
-		axes[0].bar(x, [np.mean([r['solved'] == '1' for r in c]) if c else 0 for c in columns], width, color=color, label=label)
-		axes[1].bar(x, [np.mean([float(r['seconds']) for r in c]) if c else 0 for c in columns], width, color=color)
-	for ax, ylabel in zip(axes, ('Fraction solved', 'Mean seconds')):
-		ax.set_xticks(range(len(families)), families, rotation=20)
-		ax.set_ylabel(ylabel)
-	axes[1].set_yscale('log')
-	fig.legend(*axes[0].get_legend_handles_labels(), fontsize=8, loc='lower center', bbox_to_anchor=(0.5, 1.0), ncol=4, frameon=False)
-	save_both(fig, os.path.join(out, 'families'))
+	fig, ax = plt.subplots(figsize=(6, 4))
+	for (label, run), color, marker in zip(runs, (SERIES_1, SERIES_2, SERIES_3, SERIES_4, SERIES_5, SERIES_7, SERIES_8), 'osD^vPX'):
+		seconds = np.sort([float(r['seconds']) for r in run.values() if r['solved'] == '1'])
+		ax.step(seconds, np.arange(1, len(seconds) + 1), where='post', color=color, label='{} ({})'.format(label, len(seconds)),
+				marker=marker, markevery=max(len(seconds) // 6, 1), markersize=4)
+	ax.set(xscale='log', xlabel='Seconds', ylabel='Instances solved', xlim=(1e-2, 300))
+	ax.legend(fontsize=7, loc='upper left')
+	save_both(fig, os.path.join(out, 'solved'))
 
 def groups_table(groups, out, repicked={}):
 	'''tab:groups: the selector against always-bcp2 and the oracle on PID's sub-instances; repicked: {name: picks_NAME.csv
@@ -391,7 +401,7 @@ if __name__ == '__main__':
 		ablations_table(rows, args.policy, out)
 		scaling_figure(rows, args.policy, out)
 		paired_figure(rows, args.policy, out)
-		family_figure(rows, args.policy, out)
+		solved_figure(rows, args.policy, out)
 		paper_methods(rows, args.policy, best, paper)
 		race_table(rows, args.policy, paper)
 		coverage(rows, args.policy, paper)
@@ -404,6 +414,6 @@ if __name__ == '__main__':
 	if groups:
 		repicked = {os.path.basename(p)[len('picks_'):-len('.csv')]: read_csv(p) for p in sorted(glob.glob(os.path.join(args.experiment, 'picks_*.csv')))}
 		groups_table(groups, paper, repicked)
-	for figure in ('scaling.pdf', 'calibration.pdf', 'paired.pdf', 'families.pdf'):
+	for figure in ('scaling.pdf', 'calibration.pdf', 'paired.pdf', 'solved.pdf'):
 		if os.path.exists(os.path.join(out, figure)):
 			shutil.copy(os.path.join(out, figure), paper)

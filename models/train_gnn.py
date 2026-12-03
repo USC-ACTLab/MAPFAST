@@ -22,13 +22,14 @@ import torch
 import torch.nn.functional as F
 from torch.special import log_ndtr
 
-from gnn import SolverGNN, collate, graph_size
+from gnn import graph_size, inputs, network
 from utils import read_config, selector_seconds
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools'))
 from movingai import map_name, scen_name
 
-# edges: 'ends' links agents to their start and goal, 'paths' also to their path cells. loss: 'ce' (fastest solver),
+# kind: gnn.KINDS, or 'tokens' (gnn.TokenTransformer; edges unused). edges: 'ends' links agents to their start and goal,
+# 'paths' also to their path cells. loss: 'ce' (fastest solver),
 # 'soft' (cross-entropy with soft labels), 'runtime' (log seconds), 'censored' (their distribution; see training_loss)
 GRID = {
 	'kind': ['sage'],
@@ -138,15 +139,15 @@ def fit(train_names, valid_names, test_names, data, graphs, config, args, device
 	'''Returns per-epoch valid/test outputs and loss, inference seconds and parameter count.'''
 	globs = np.stack([graphs['instances'][n]['glob'] for n in train_names]).astype(np.float64)
 	global_stats = (globs.mean(0).astype(np.float32), (globs.std(0) + 1e-6).astype(np.float32))
-	reach = config['layers'] + 1 if config['kind'] == 'sage' else None
-	data = {**data, 'collate': lambda names: collate(names, graphs, device, global_stats, config['edges'] == 'paths', reach)}
+	data = {**data, 'collate': lambda names: inputs(names, graphs, device, global_stats, config),
+			'size': lambda name: graph_size(name, graphs, config['kind'])}
 
 	random.seed(42)
 	np.random.seed(42)
 	torch.manual_seed(42)
 	outputs_per_solver = 2 if config['loss'] == 'censored' else 1
-	net = SolverGNN(len(graphs['node_features']), len(graphs['global_features']), outputs_per_solver * len(data['solvers']),
-					config['kind'], config['hidden'], config['layers'], args.dropout).to(device)
+	net = network(config, len(graphs['node_features']), len(graphs['global_features']), outputs_per_solver * len(data['solvers']),
+				  args.dropout).to(device)
 	optimizer = torch.optim.AdamW(net.parameters(), lr=config['lr'], weight_decay=args.weight_decay)
 	order = list(train_names)
 	random.shuffle(order)
@@ -212,7 +213,6 @@ def train(args):
 	data = {
 		'solvers': solvers,
 		'timeout': timeout,
-		'size': lambda name: graph_size(name, graphs),
 		'times': lambda names: np.stack([time_rows[n] for n in names]),
 		'labels': lambda names: np.array([mapping[yaml_details[n]['SOLVER']] for n in names]),
 	}

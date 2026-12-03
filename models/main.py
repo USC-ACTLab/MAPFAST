@@ -11,7 +11,8 @@ from utils import read_config, read_json
 
 def load(device, config):
 	'''Returns (MAPFAST, (train, test, valid)) for a dataset config.'''
-	mapfast = MAPFAST(device, read_json(config['yaml_details']), config['input_location'], config['mapping'], config['augmentation'])
+	mapfast = MAPFAST(device, read_json(config['yaml_details']), config['input_location'], config['mapping'], config['augmentation'],
+					  config.get('model', 'mapfast'), config.get('encoding', 'resize'), config.get('lr', 0.001), config.get('schedule'))
 	return mapfast, mapfast.get_train_valid_test_list()
 
 if __name__ == '__main__':
@@ -43,7 +44,8 @@ if __name__ == '__main__':
 		print('\n\n---------------- Training completed ----------------\n\n')
 	else:
 		start = time.perf_counter()
-		predictions = mapfast.test_model(test_list, config['model_loc'], 'model_' + config['model_name'] + '_best.pth',
+		# select: best (on validation accuracy) or last (trained) epoch
+		predictions = mapfast.test_model(test_list, config['model_loc'], 'model_{}_{}.pth'.format(config['model_name'], config.get('select', 'best')),
 										 config['batch_size'], *units)
 		seconds = time.perf_counter() - start
 		# includes loading images and the model

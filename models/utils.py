@@ -118,6 +118,45 @@ class InceptionClassificationNet(nn.Module):
 			outs['pair'] = self.linear4(both)
 		return outs
 
+class MAPFASTER(nn.Module):
+	'''MAPFASTER (Alkazzi et al., IROS 2022): encoder, decoder and prediction head of Fig. 3, channel widths of its
+	repository's benchmark; Kaiming (fan-out) convolutions, N(0, 0.01) linear weights, zero biases.'''
+	def __init__(self, solvers=4):
+		super().__init__()
+		block = lambda i, o, k, p: [nn.Conv2d(i, o, k, 1, p), nn.BatchNorm2d(o), nn.ReLU(inplace=True)]
+		self.net = nn.Sequential(
+			*block(3, 4, 1, 1), nn.MaxPool2d(2, 2), *block(4, 2, 3, 1),  # encoder
+			*block(2, 8, 3, 1), *block(8, 16, 3, 1),  # decoder
+			*block(16, 8, 3, 1), nn.MaxPool2d(2, 2), *block(8, 1, 1, 0), nn.MaxPool2d(2, 2), nn.Flatten(),
+			nn.Linear(1600, 512), nn.ReLU(inplace=True), nn.Linear(512, solvers))  # prediction head
+		for m in self.modules():
+			if isinstance(m, nn.Conv2d):
+				nn.init.kaiming_normal_(m.weight, mode='fan_out', nonlinearity='relu')
+			elif isinstance(m, nn.BatchNorm2d):
+				nn.init.ones_(m.weight)
+			elif isinstance(m, nn.Linear):
+				nn.init.normal_(m.weight, 0, 0.01)
+			if getattr(m, 'bias', None) is not None:
+				nn.init.zeros_(m.bias)
+
+	def forward(self, x):
+		return {'cl': self.net(x)}
+
+IMAGENET = (torch.tensor([0.485, 0.456, 0.406]).view(3, 1, 1), torch.tensor([0.229, 0.224, 0.225]).view(3, 1, 1))
+
+def prepare(image, encoding):
+	'''A rendered instance (uint8, 3 x height x width) as a 320 x 320 network input. resize: stretched, 0-255 (the MAPFAST
+	repository's pipeline). mapfaster: longest side scaled to 320 (nearest), black padding, ImageNet normalization (its repository's).'''
+	from torchvision.transforms.functional import InterpolationMode, normalize, resize
+	if encoding == 'resize':
+		return resize(image, [320, 320]).float()
+	height, width = image.shape[1:]
+	scale = 320 / max(height, width)
+	image = resize(image, [round(height * scale), round(width * scale)], InterpolationMode.NEAREST).float() / 255
+	top, left = (320 - image.shape[1]) // 2, (320 - image.shape[2]) // 2
+	image = F.pad(image, (left, 320 - image.shape[2] - left, top, 320 - image.shape[1] - top))
+	return normalize(image, *IMAGENET)
+
 # none, flip rows, flip columns, rotate 90, 180, 270 degrees, of a (3, height, width) image
 TRANSITIONS = (
 	lambda image: image,

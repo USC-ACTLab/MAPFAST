@@ -1,7 +1,7 @@
 '''
 MAPFAST-GNN graphs (models/gnn.py) of a dataset's instances, from the MovingAI files, into <dataset>/graphs.pkl:
 maps (cell edges), scenarios (each agent's start, goal and shortest path) and instances (agent count, global features).
-Node features are computed in gnn.collate; none depends on position, so predictions are flip/rotation invariant.
+Node features are computed in gnn.collate; none depends on position, so the GNN's predictions are flip/rotation invariant.
 
 	python tools/build_graphs.py datasets/<benchmark>/<portfolio> --benchmarks ~/MAPF-Benchmarking/benchmarks
 '''
@@ -43,11 +43,11 @@ def shortest_path(adjacency, start, goal):
 	return np.array(path)
 
 def map_graph(obstacles):
-	'''Returns (node index per cell, {'edges', 'cells'}, sparse adjacency).'''
+	'''Returns (node index per cell, {'edges', 'cells', 'shape', 'coords' (row, column per node)}, sparse adjacency).'''
 	node, edges = cell_graph(obstacles)
 	cells = int((node >= 0).sum())
 	adjacency = csr_matrix((np.ones(edges.shape[1], dtype=np.int8), (edges[0], edges[1])), shape=(cells, cells))
-	return node, {'edges': edges, 'cells': cells}, adjacency
+	return node, {'edges': edges, 'cells': cells, 'shape': obstacles.shape, 'coords': np.argwhere(~obstacles).astype(np.int16)}, adjacency
 
 def scenario_graph(shape, node, cells, agents, paths, map, scen, instances):
 	'''Returns (scenario, {instance: graph}) of agents [(start, goal)] with their shortest paths; instances: {name: n}, the first n agents.'''

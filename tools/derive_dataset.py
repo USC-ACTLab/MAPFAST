@@ -1,5 +1,5 @@
 '''
-Variant of a dataset without copying its images: fewer solvers (--drop) or a new config (--epochs, --aux).
+Variant of a dataset without copying its images: fewer solvers (--drop) or a new config (--epochs, --aux, --set).
 
 	python tools/derive_dataset.py datasets/<benchmark>/nine-solvers --name <benchmark>/eight-solvers --drop mapf_prioritized_sipp
 '''
@@ -19,6 +19,7 @@ if __name__ == '__main__':
 	parser.add_argument('--name', required=True, help='Path of the new dataset below datasets/, e.g. movingai_10-500-agents_300s/eight-solvers')
 	parser.add_argument('--drop', nargs='+', default=[], help='Solvers to leave out of the portfolio')
 	parser.add_argument('--epochs', type=int, default=None, help='Training epochs of main.py (default: the source\'s)')
+	parser.add_argument('--set', nargs='+', default=[], metavar='KEY=JSON', help='Config values, e.g. epochs=5 lr=0.004 \'select="last"\'')
 	parser.add_argument('--aux', action='store_true', help='Also train MAPFAST\'s auxiliary outputs (finish prediction and pairwise comparison neurons)')
 	args = parser.parse_args()
 
@@ -46,6 +47,7 @@ if __name__ == '__main__':
 	new_config['epochs'] = args.epochs or config['epochs']
 	if args.aux:
 		new_config['output_units'] = {'cl': 1, 'fin': 1, 'pair': 1}
+	new_config.update((k, json.loads(v)) for k, v in (s.split('=', 1) for s in args.set))
 	for key in ('agent_details', 'map_details', 'input_location'):
 		new_config[key] = os.path.relpath(config[key], dataset_dir) + ('/' if key == 'input_location' else '')
 	with open(os.path.join(dataset_dir, 'config.json'), 'w') as f:

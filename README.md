@@ -9,6 +9,7 @@ Picks the fastest Multi-Agent Path Finding (MAPF) solver for a problem instance.
 | MAPFAST | The paper's CNN, on `bcp2`, `cbs`, `cbsh2_rtc`, `reloc` (its BCP, CBS, CBSH and SAT) |
 | MAPFASTv2 | The same network, on every solver below but `mapf_prioritized_sipp` |
 | MAPFAST-GNN | A graph neural network on the map's free cells and the agents (linked to their start, goal and shortest-path cells), predicting each solver's runtime; MAPFASTv2's portfolio |
+| MAPFASTER | Baseline: the CNN of Alkazzi et al., "MAPFASTER: Towards Efficient Algorithm Selection for Multi-Agent Path Finding," IROS 2022 ([code](https://github.com/jeanmarcalkazzi/mapfaster)), trained as its code does; MAPFASTv2's portfolio |
 | Baseline | a general-purpose model, TypeSafe AI's [Jev](https://docs.typesafe.ai/), given the same choice |
 
 The solvers come from these libraries, built and benchmarked by the MAPF Benchmarking repository (all forks with small changes):

@@ -9,7 +9,6 @@ Writes {'startup': seconds, 'instances': {instance: [encoding, network 1, ..., n
 import time
 START = time.perf_counter()
 import argparse
-import inspect
 import io
 import json
 import multiprocessing
@@ -23,16 +22,24 @@ from build_graphs import GLOBAL_FEATURES, NODE_FEATURES, build_scenario
 from movingai import load_map, map_name, scen_name
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'models'))
-from gnn import SolverGNN, collate
+from gnn import KINDS, inputs, network
 from train_gnn import split
+
+# the CNN selectors and their encodings (utils.prepare)
+CNNS = {'cnn': 'resize', 'mapfast': 'resize', 'mapfaster': 'mapfaster'}
+
+def gnn_config(args):
+	return {'kind': args.kind, 'hidden': args.hidden, 'layers': args.layers, 'edges': args.edges}
 
 def networks(args, solvers):
 	'''args.networks networks, saved and loaded as a selector would.'''
-	if args.model == 'cnn':
-		from utils import InceptionClassificationNet
-		nets = [InceptionClassificationNet(1, 0, 0, solvers=solvers) for _ in range(args.networks)]
+	if args.model in CNNS:
+		from utils import MAPFASTER, InceptionClassificationNet
+		heads = (1, 1, 1) if args.model == 'mapfast' else (1, 0, 0)
+		nets = [MAPFASTER(solvers) if args.model == 'mapfaster' else InceptionClassificationNet(*heads, solvers=solvers)
+				for _ in range(args.networks)]
 	else:
-		nets = [SolverGNN(len(NODE_FEATURES), len(GLOBAL_FEATURES), solvers, 'sage', args.hidden, args.layers) for _ in range(args.networks)]
+		nets = [network(gnn_config(args), len(NODE_FEATURES), len(GLOBAL_FEATURES), solvers) for _ in range(args.networks)]
 	saved = io.BytesIO()
 	torch.save([net.state_dict() for net in nets], saved)
 	saved.seek(0)
@@ -50,18 +57,16 @@ def encode(name):
 	m, scen = map_name(name), scen_name(name)
 	files = os.path.join(ARGS.benchmarks, m, m + '.map'), os.path.join(ARGS.benchmarks, m, scen + '.scen')
 	graph, scenario, instances = build_scenario(files + ([name],))
-	if ARGS.model == 'cnn':
+	if ARGS.model in CNNS:
 		from benchmark_dataset import render
-		from torchvision.transforms.functional import resize
+		from utils import prepare
 		obstacles = load_map(files[0])
 		cells = np.argwhere(~obstacles)
 		paths = np.split(cells[scenario['paths']], scenario['offsets'][1:-1])
 		image = render(obstacles, cells[scenario['start']], cells[scenario['goal']], paths)
-		return (resize(torch.from_numpy(image).permute(2, 0, 1), [320, 320]).float().unsqueeze(0),)
-	# round 5's code has no reach (it keeps every cell)
-	reach = (ARGS.layers + 1,) if 'reach' in inspect.signature(collate).parameters else ()
-	return collate([name], {'maps': {m: graph}, 'scenarios': {scen: scenario}, 'instances': instances}, 'cpu', None,
-				   ARGS.edges == 'paths', *reach) + (1,)
+		return (prepare(torch.from_numpy(image).permute(2, 0, 1), CNNS[ARGS.model]).unsqueeze(0),)
+	return inputs([name], {'maps': {m: graph}, 'scenarios': {scen: scenario}, 'instances': instances}, 'cpu', None,
+				  gnn_config(ARGS)) + (1,)
 
 def measure(name):
 	load_map.cache_clear()
@@ -80,7 +85,9 @@ if __name__ == '__main__':
 	parser.add_argument('dataset', help='Dataset folder, e.g. datasets/movingai_10-500-agents_300s/ten-solvers')
 	parser.add_argument('--benchmarks', default=os.path.expanduser('~/MAPF-Benchmarking/benchmarks'), help='MAPF Benchmarking benchmarks/ directory')
 	parser.add_argument('--out', required=True, help='Output .json file')
-	parser.add_argument('--model', choices=['gnn', 'cnn'], default='gnn')
+	parser.add_argument('--model', choices=['gnn'] + list(CNNS), default='gnn',
+						help='cnn: MAPFASTv2; mapfast: with its auxiliary outputs; mapfaster')
+	parser.add_argument('--kind', choices=list(KINDS) + ['tokens'], default='sage', help='gnn: train_gnn.py\'s kind')
 	parser.add_argument('--edges', choices=['ends', 'paths'], default='paths')
 	parser.add_argument('--hidden', type=int, default=128)
 	parser.add_argument('--layers', type=int, default=4)

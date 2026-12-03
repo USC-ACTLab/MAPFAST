@@ -2,15 +2,15 @@
 \toprule
 Method & Success $\uparrow$ & Runtime (s) $\downarrow$ & CPU (s) $\downarrow$ & Speedup [95\% CI] $\uparrow$ & SoC ratio $\downarrow$ & Makespan ratio $\downarrow$ & Max sub-inst.\ $\downarrow$ & \# Sub-inst. & Recomp.\ $\downarrow$ \\
 \midrule
-Best single solver & 0.89 & 43.8 & 43.8 & 1.00 [1.00, 1.00] & 1.000 & -- & -- & -- & -- \\
-Parallel portfolio (10 solvers) & 0.89 & 41.8 & 418.1 & 1.05 [1.03, 1.07] & 1.000 & -- & -- & -- & -- \\
-Selector & 0.89 & 43.3 & 43.3 & 1.01 [1.00, 1.03] & 1.000 & -- & -- & -- & -- \\
-Selector + random intermediate routing & 0.74 & 84.9 & 121.4 & 0.51 [0.47, 0.55] & 3.007 & 1.958 & 76.3 & 2.0 & 0.0 \\
-Selector + ID~\cite{standley2010finding} & 0.70 & 110.7 & 110.7 & 0.40 [0.36, 0.43] & 1.000 & 1.001 & 51.9 & 112.5 & 1709.4 \\
-Selector + ID, same-cost replan & 0.80 & 77.2 & 77.3 & 0.57 [0.53, 0.60] & 1.000 & 1.001 & 27.0 & 112.6 & 938.8 \\
-Selector + LayeredMAPF~\cite{yao2025layeredmapf}, static & 0.97 & 10.4 & 10.5 & 4.20 [3.50, 5.20] & 1.596 & 2.227 & 1.2 & 103.8 & 0.0 \\
-Selector + LayeredMAPF, dynamic & 0.97 & 13.6 & 13.6 & 3.23 [2.83, 3.80] & 1.053 & 1.011 & 1.3 & 104.1 & 0.0 \\
-Selector + PID (ours) & 0.75 & 87.3 & 118.3 & 0.50 [0.47, 0.55] & 1.000 & 1.001 & 69.8 & 11.1 & 275.1 \\
-Selector + PID+ (ours) & 0.89 & 42.7 & 42.7 & 1.03 [1.01, 1.04] & 1.000 & 1.001 & 80.3 & 1.1 & 2.1 \\
+Best single solver & 0.89 & 43.8 & 43.8 & 1.00 [1.00, 1.00] & \textbf{1.000} & -- & -- & -- & -- \\
+Parallel portfolio (10 solvers) & 0.89 & 41.8 & 418.1 & 1.05 [1.03, 1.07] & \textbf{1.000} & -- & -- & -- & -- \\
+Selector & 0.89 & 43.3 & 43.3 & 1.01 [1.00, 1.03] & \textbf{1.000} & -- & -- & -- & -- \\
+Selector + random intermediate routing & 0.74 & 84.9 & 121.4 & 0.51 [0.47, 0.55] & 3.007 & 1.958 & 76.3 & 2.0 & \textbf{0.0} \\
+Selector + ID~\cite{standley2010finding} & 0.70 & 110.7 & 110.7 & 0.40 [0.36, 0.43] & \textbf{1.000} & \textbf{1.001} & 51.9 & 112.5 & 1709.4 \\
+Selector + ID, same-cost replan & 0.80 & 77.2 & 77.3 & 0.57 [0.53, 0.60] & \textbf{1.000} & \textbf{1.001} & 27.0 & 112.6 & 938.8 \\
+Selector + LayeredMAPF~\cite{yao2025layeredmapf}, static & \textbf{0.97} & \textbf{10.4} & \textbf{10.5} & \textbf{4.20 [3.50, 5.20]} & 1.596 & 2.227 & \textbf{1.2} & 103.8 & \textbf{0.0} \\
+Selector + LayeredMAPF, dynamic & \textbf{0.97} & 13.6 & 13.6 & 3.23 [2.83, 3.80] & 1.053 & 1.011 & 1.3 & 104.1 & \textbf{0.0} \\
+Selector + PID (ours) & 0.75 & 87.3 & 118.3 & 0.50 [0.47, 0.55] & \textbf{1.000} & \textbf{1.001} & 69.8 & 11.1 & 275.1 \\
+Selector + PID+ (ours) & 0.89 & 42.7 & 42.7 & 1.03 [1.01, 1.04] & \textbf{1.000} & \textbf{1.001} & 80.3 & 1.1 & 2.1 \\
 \bottomrule
 \end{tabular}

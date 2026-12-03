@@ -13,6 +13,9 @@ What changed between rounds (datasets, models, losses) and the results. Logs and
 | [round_5/](round_5/) | Ten solvers (bcp1, lazycbs), MAPFASTv2 retrained, MAPFAST-GNN with 5-fold cross-validation |
 | [round_6/](round_6/) | MAPFAST-GNN without the fallback rule |
 | [round_7/](round_7/) | MAPFAST-GNN losses (soft labels, censored runtime), folds grouped by scenario/map, faster inference |
+| [round_8/](round_8/) | Independence detection (PID, PID+, ID, LayeredMAPF, routing) on top of the selector |
+| [round_9/](round_9/) | MAPFAST and MAPFASTER baselines as their released code trains them |
+| [round_10/](round_10/) | MAPFAST-GNN against a graph transformer and a token transformer |
 | [headroom/](headroom/) | Where the oracle saves time over always-bcp2 (`tools/headroom.py`) |
 | [gnn_sweep/](gnn_sweep/) | MAPFAST-GNN hyperparameter sweeps, one folder per dataset |
 | [gnn_sweep/gnn_architecture/](gnn_sweep/gnn_architecture/) | MAPFAST-GNN architecture figures: round 3's (image only) and the `paths` model's (TikZ source, `gen.py`) |
@@ -195,7 +198,7 @@ New: solve an instance as groups of agents, each group by the selector's pick, m
 - **Instances:** the 1,647 test instances plus 200 instances of 250–500 agents that no solver solved (stratified by map); ablations and calibration on 300 of them.
 - **Methods:** no decomposition (bcp2; the selector); Standley's simple ID (one merge at a time); LayeredMAPF (reimplemented: static-obstacle mode, levels compressed, no cluster bi-partitioning); random intermediate routing; PID (ours): groups from Louvain communities of the agents' naive collision graph (expected conflicts of uniformly random shortest paths, edges with probability < 0.01 dropped), every disjoint conflicting pair merged at once.
 - **Ablations:** Stoer–Wagner or Karger minimum cuts (at most 1 expected conflict cut in all), components only, a randomized restart before merging, groups from shared cells or conflicts of the shortest paths (no probabilities), LayeredMAPF's levels solved at once.
-- **Bounded-suboptimal comparison** (`round8.sh ecbs`, `decomposition_ecbs/`): every method with ECBS (w = 1.5) on every group, plus ECBS on the whole instance. Prioritized SIPP cannot be compared: libMultiRobotPlanning's `mapf_prioritized_sipp` allows swap conflicts (42–75 per 100–150-agent instance), so its plans are not valid MAPF solutions, and its benchmark "solves" (round 1's MAPFASTv2 with SIPP) overstate it.
+- **Bounded-suboptimal comparison** (`round8.sh ecbs`, `decomposition_ecbs/`): every method (incl. PID+, full ID, dynamic LayeredMAPF) with ECBS (w = 1.5) on every group, plus ECBS on the whole instance. Prioritized SIPP cannot be compared: libMultiRobotPlanning's `mapf_prioritized_sipp` allows swap conflicts (42–75 per 100–150-agent instance), so its plans are not valid MAPF solutions, and its benchmark "solves" (round 1's MAPFASTv2 with SIPP) overstate it.
 - **Improvements** (`round8.sh improve`): PID+ = PID with conflict-avoiding one-agent paths (least expected conflicts in the MDD), Standley's same-cost replanning of one-agent groups before merging, and a race against the selector's pick on the whole instance (one of the 12 cores; the first solution wins; the winner is recorded, since a whole-instance win is no win for decomposition). Ablations: each component, runtime-aware cuts (split while the selector's predicted time of the slowest group falls), calibrated probabilities (isotonic fit on the calibration). New baselines: Standley's full ID (same-cost replan), LayeredMAPF's dynamic mode for its one-agent sub-instances (space-time A*), and a parallel portfolio of all ten solvers (benchmarked minimum). The selector is also checked on PID's sub-instances against every solver (60 s).
 - **Calibration:** naive collision probability of pairs of PID's groups (up to 8 agents) against conflicts between 100 uniformly random solutions (rejection sampling), or 20 from CBSH2-RTC with the agents in random order.
 
@@ -214,3 +217,15 @@ Results (2026-12-02, `decomposition/report/`; whole-instance rows use benchmarke
 - Selector on 882 of PID's groups (60 s): accuracy 0.40 vs always-bcp2 0.63, 2,859 s vs 2,280 s (oracle 1,990): it does not transfer to sub-instances.
 - Calibration (1,600 pairs): uniform-sampled pairs r = 0.95, MAE 0.05; solver-sampled r = 0.66, MAE 0.21; by family r 0.53 (city) – 0.85 (empty).
 - Not final: solver processes died from a signal on Dec 1, 07:00–11:30 (any node: 9–16% of PID, ID, routing and the old ablations' runs; excluding them PID solves 95.8% of test, ID 89.0%); orz900d's path counts overflowed before commit `2ed0d1fd7` (16 calibration pairs dropped, 2 shards stopped); ECBS never ran (pyyaml missing then); `pid_corrected` never ran (fit on 0 pairs). `round8.sh finish` (`run --retry`) redoes them and adds a live no-decomposition baseline (`single`); `round8.sh ecbs` reruns ECBS.
+
+## Round 9: MAPFAST and MAPFASTER as released
+
+- Baselines exactly as their repositories train them (code, not paper, where they differ), selector time counted. Portfolio ablation: each on its original four solvers (`four-solvers/`) and on our ten (`ten-solvers/`); same instances and split.
+  - **MAPFAST** (`<portfolio>/mapfast`): stretched 320 × 320 images (0–255), all three heads, batch 16, 10 epochs, Adam 0.001, no augmentation, last epoch.
+  - **MAPFASTER** (`<portfolio>/mapfaster`, `utils.MAPFASTER`): longest side to 320 (nearest) and padded, ImageNet normalization, cross-entropy, batch 64, fastai `fit_one_cycle(9, 0.001)` (AdamW 0.9/0.99, weight decay 0.01), early stopping on validation loss (Δ 0.01, patience 2), last epoch.
+
+## Round 10: transformers
+
+Round 7's best configuration (h128, l4, `paths`, runtime loss, 5 folds, selector time counted) with only the network changed:
+- **Graph transformer** (`kind=transformer`): each layer attends over the same relational neighbours (Shi et al., 2021; relation embeddings as edge features, 4 heads) instead of GraphSAGE's per-relation means.
+- **Token transformer** (`kind=tokens`, ablation of message passing): a standard pre-norm encoder over map-patch tokens (at most 32 × 32 squares: free fraction, starts, goals, path visits) and agent tokens (the GNN's agent features), each with its position; same pooling and head. Graphs now store cell coordinates.

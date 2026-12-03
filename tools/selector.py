@@ -11,7 +11,7 @@ import torch
 from build_graphs import GLOBAL_FEATURES, NODE_FEATURES, scenario_graph
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'models'))
-from gnn import SolverGNN, collate
+from gnn import inputs, network
 
 class Selector:
 	def __init__(self, weights, epoch):
@@ -21,8 +21,7 @@ class Selector:
 			saved = torch.load(path)
 			self.config, self.solvers = saved['config'], saved['solvers']
 			assert self.config['loss'] != 'censored', 'censored networks need decision_scores'
-			net = SolverGNN(len(NODE_FEATURES), len(GLOBAL_FEATURES), len(self.solvers), self.config['kind'],
-							self.config['hidden'], self.config['layers'])
+			net = network(self.config, len(NODE_FEATURES), len(GLOBAL_FEATURES), len(self.solvers))
 			net.load_state_dict(saved['states'][epoch])
 			self.nets.append((net.eval(), [s.numpy() for s in saved['global_stats']]))
 
@@ -43,7 +42,6 @@ class Selector:
 												 [instance.agents[a] for a in group], paths, 'map', k, {k: len(group)})
 			graphs.update(graph)
 		batch = {'maps': {'map': instance.graph}, 'scenarios': scenarios, 'instances': graphs}
-		reach = self.config['layers'] + 1 if self.config['kind'] == 'sage' else None
 		with torch.inference_mode():
-			return torch.stack([net(*collate(list(range(len(groups))), batch, 'cpu', stats, self.config['edges'] == 'paths', reach),
-									len(groups)) for net, stats in self.nets]).mean(0)
+			return torch.stack([net(*inputs(list(range(len(groups))), batch, 'cpu', stats, self.config), len(groups))
+								for net, stats in self.nets]).mean(0)
