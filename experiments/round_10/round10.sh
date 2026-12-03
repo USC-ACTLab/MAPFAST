@@ -1,6 +1,6 @@
 #!/bin/bash
-# Round 10 (see experiments/EXPERIMENTS.md): MAPFAST-GNN against transformers, as round 7's best configuration
-# (h128, l4, paths, runtime loss, 5 folds) with only the network changed: graph transformer layers (attention over the
+# Round 10 (see experiments/EXPERIMENTS.md): MAPFAST-GNN against transformers, as round 7's validation choice
+# (h128, l4, ends, runtime loss, 5 folds) with only the network changed: graph transformer layers (attention over the
 # same relational neighbours) and a token transformer (map patches and agents, no message passing). From MAPFAST on
 # the cluster:
 #   mkdir -p experiments/round_10/logs && bash experiments/round_10/round10.sh
@@ -10,7 +10,7 @@ D=datasets/movingai_10-500-agents_300s/ten-solvers
 R=experiments/round_10
 LOGS=$R/logs
 BENCH=~/MAPF-Benchmarking
-BEST=sage_h128_l4_lr0.001_paths_runtime
+BEST=sage_h128_l4_lr0.001_ends_runtime
 mkdir -p $LOGS $R/latency
 source pytorch.venvsource/bin/activate
 log() { echo -o "$LOGS/$1" -e "$LOGS/${1%.out}.err"; }
@@ -29,7 +29,7 @@ for kind in transformer tokens; do
 	# selector time on every instance, five networks, as round 7's (12 at once, one thread each)
 	latency=$(sbatch --parsable -J round10_${kind}_latency --dependency=afterok:$GRAPHS $(log %x_%j.out) \
 		--cpus-per-task=12 --mem=48G --time=2:00:00 --wrap "source pytorch.venvsource/bin/activate && python -u tools/latency.py \
-		$D --kind $kind --edges paths --networks 5 --benchmarks $BENCH/benchmarks --out $R/latency/$kind.json")
+		$D --kind $kind --edges ends --networks 5 --benchmarks $BENCH/benchmarks --out $R/latency/$kind.json")
 	[ -f $D/gnn-$kind/config.json ] || python tools/derive_dataset.py $D --name ${D#datasets/}/gnn-$kind
 	select=$(sbatch --parsable -J round10_${kind}_select --dependency=afterok:$folds:$latency $(log %x_%j.out) \
 		--cpus-per-task=2 --mem=16G --time=1:00:00 --wrap "source pytorch.venvsource/bin/activate && \
@@ -39,9 +39,8 @@ for kind in transformer tokens; do
 	echo "$kind: folds $folds, latency $latency, selection $select"
 done
 
-G=experiments/round_7/inference/optimized/$BEST
 PLOT=$(sbatch --parsable -J round10_comparison --dependency=afterok:$(IFS=:; echo "${runs[*]}") $(log %x_%j.out) \
 	--time=0:15:00 --mem=4G --mail-type=END,FAIL --mail-user=milan_capoor@brown.edu \
-	--wrap "source pytorch.venvsource/bin/activate && python -u tools/plots.py --run MAPFAST_GNN $D/gnn-optimized $G/results.json \
+	--wrap "source pytorch.venvsource/bin/activate && python -u tools/plots.py --run MAPFAST_GNN $D/gnn-round7 experiments/round_7/gnn_sweep/$BEST/results.json \
 	$PLOTS -o $R/comparison")
 echo "graphs: $GRAPHS, comparison: $PLOT ($R/comparison)"

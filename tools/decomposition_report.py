@@ -15,7 +15,7 @@ import numpy as np
 import scipy.stats
 
 from movingai import MAP_FAMILIES, agent_count, map_family
-from plots import SERIES_1, SERIES_2, SERIES_3, SERIES_4, SERIES_5, SERIES_7, SERIES_8, TEXT_2, plt
+from plots import SERIES_1, SERIES_2, SERIES_3, SERIES_4, SERIES_5, SERIES_6, SERIES_7, SERIES_8, TEXT_2, plt
 
 FAMILY_COLORS = dict(zip(MAP_FAMILIES, (SERIES_1, SERIES_4, SERIES_3, SERIES_2, SERIES_5, SERIES_7, SERIES_8)))
 NOT_BEST_KNOWN = ('mapf_prioritized_sipp', 'ecbs')
@@ -341,11 +341,13 @@ def groups_table(groups, out, repicked={}):
 	times = np.array([[float(g[s]) if g[s] != '' else np.nan for s in solvers] for g in groups])
 	limit = np.nanmax(times) if np.isfinite(times).any() else 1.
 	capped = np.where(np.isnan(times), limit, times)
-	picks = {'Always bcp2': [solvers.index('bcp2')] * len(groups), 'Selector': [solvers.index(g['pick']) for g in groups]}
+	picks = {'Always bcp2': [solvers.index('bcp2')] * len(groups)}
+	picks['Selector (small, 1 network)' if repicked else 'Selector'] = [solvers.index(g['pick']) for g in groups]
 	for name, rows in repicked.items():
 		pick = {(r['instance'], r['group']): r['pick'] for r in rows}
 		if all((g['instance'], g['group']) in pick for g in groups):
-			picks['Selector ({})'.format(name)] = [solvers.index(pick[g['instance'], g['group']]) for g in groups]
+			picks['Selector ({}, 5 networks)'.format(name) if name == 'full' else 'Selector ({})'.format(name)] = [
+				solvers.index(pick[g['instance'], g['group']]) for g in groups]
 	picks['Oracle'] = list(np.argmin(capped, axis=1))
 	rows = []
 	for label, pick in picks.items():
@@ -357,22 +359,23 @@ def groups_table(groups, out, repicked={}):
 				'Selector on {} sub-instances of {} instances (unsolved at the limit)'.format(len(groups), len({g['instance'] for g in groups})))
 
 def scaling_figure(rows, policy, out):
-	runs = [(label, select(rows, m, policy if p == 'selector' else p)) for m, p, label in MAIN if m in FIGURE_METHODS or p == 'bcp2']
-	runs = [(label, run) for label, run in runs if run]
-	counts = sorted({agent_count(i) for _, run in runs for i in run})
+	# PID too; colours of the other methods as in the other figures
+	runs = [(label, select(rows, m, policy if p == 'selector' else p)) for m, p, label in MAIN if m in FIGURE_METHODS + ('pid',) or p == 'bcp2']
+	runs = [(label, run, color, marker) for (label, run), color, marker
+			in zip(runs, [SERIES_1, SERIES_2, SERIES_3, SERIES_4, SERIES_5, SERIES_7, SERIES_6, SERIES_8], 'osD^vPhX') if run]
+	counts = sorted({agent_count(i) for _, run, _, _ in runs for i in run})
 	edges = [50, 100, 150, 200, 300, 400, 500, np.inf]
 	bins = [[c for c in counts if (edges[k - 1] if k else 0) < c <= edges[k]] for k in range(len(edges))]
 	bins = [b for b in bins if b]
 	labels = ['{}-{}'.format(b[0], b[-1]) if len(b) > 1 else str(b[0]) for b in bins]
-	colors = [SERIES_1, SERIES_2, SERIES_3, SERIES_4, SERIES_5, SERIES_7, SERIES_8]
 	fig, axes = plt.subplots(1, 2, figsize=(10, 4))
-	for (label, run), color, marker in zip(runs, colors, 'osD^vPX'):
+	for label, run, color, marker in runs:
 		columns = [[r for i, r in run.items() if agent_count(i) in b] for b in bins]
 		xs = [k for k, c in enumerate(columns) if c]
 		axes[0].plot(xs, [np.mean([r['solved'] == '1' for r in columns[k]]) for k in xs], marker=marker, color=color, markersize=5, label=label)
 		axes[1].plot(xs, [np.mean([float(r['seconds']) for r in columns[k]]) for k in xs], marker=marker, color=color, markersize=5, label=label)
-	for ax, title, ylabel in zip(axes, ('Success rate', 'Mean runtime'), ('Fraction solved', 'Seconds (failures at the time limit)')):
-		ax.set_title(title)
+	for ax, title, ylabel in zip(axes, (r'Success rate $\uparrow$', r'Mean runtime $\downarrow$'), ('Fraction solved', 'Seconds (failures at the time limit)')):
+		ax.set_title(title, fontsize=plt.rcParams['axes.labelsize'], fontweight='normal')
 		ax.set_xlabel('Number of agents')
 		ax.set_ylabel(ylabel)
 		ax.set_xticks(range(len(bins)), labels)

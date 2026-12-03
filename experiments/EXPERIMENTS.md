@@ -16,6 +16,7 @@ What changed between rounds (datasets, models, losses) and the results. Logs and
 | [round_8/](round_8/) | Independence detection (PID, PID+, ID, LayeredMAPF, routing) on top of the selector |
 | [round_9/](round_9/) | MAPFAST and MAPFASTER baselines as their released code trains them |
 | [round_10/](round_10/) | MAPFAST-GNN against a graph transformer and a token transformer |
+| [round_11/](round_11/) | Selectors timed with their networks on a GPU, batched |
 | [headroom/](headroom/) | Where the oracle saves time over always-bcp2 (`tools/headroom.py`) |
 | [gnn_sweep/](gnn_sweep/) | MAPFAST-GNN hyperparameter sweeps, one folder per dataset |
 | [gnn_sweep/gnn_architecture/](gnn_sweep/gnn_architecture/) | MAPFAST-GNN architecture figures: round 3's (image only) and the `paths` model's (TikZ source, `gen.py`) |
@@ -226,6 +227,10 @@ Results (2026-12-02, `decomposition/report/`; whole-instance rows use benchmarke
 
 ## Round 10: transformers
 
-Round 7's best configuration (h128, l4, `paths`, runtime loss, 5 folds, selector time counted) with only the network changed:
+Round 7's validation choice (h128, l4, `ends`, runtime loss, 5 folds, selector time counted) with only the network changed:
 - **Graph transformer** (`kind=transformer`): each layer attends over the same relational neighbours (Shi et al., 2021; relation embeddings as edge features, 4 heads) instead of GraphSAGE's per-relation means.
 - **Token transformer** (`kind=tokens`, ablation of message passing): a standard pre-norm encoder over map-patch tokens (at most 32 × 32 squares: free fraction, starts, goals, path visits) and agent tokens (the GNN's agent features), each with its position; same pooling and head. Graphs now store cell coordinates.
+
+## Round 11: GPU inference
+
+Round 7's full and small selectors and the CNN timed again (`latency.py --device cuda`): 12 workers read and encode as before; one GPU process runs the networks on the instances whose encodings are ready (up to 12 at once), and each instance's time includes its wait for the batch. Picks are unchanged (batched outputs equal single ones to 3e-7); round 7's folds are rescored with the new times.

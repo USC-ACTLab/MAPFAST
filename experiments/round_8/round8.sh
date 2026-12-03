@@ -20,9 +20,10 @@ LOGS=$R/logs
 BENCH=~/MAPF-Benchmarking
 RESULTS=$BENCH/experiments/movingai_10-500-agents_300s_bcp1-lazycbs/results.csv
 SELECTOR=$R/selector/sage_h64_l3_lr0.001_paths_runtime/fold1of5.pt
-# round 7's full selector (width 128, depth 4, five fold networks), retrained to keep every fold's weights
-FULL=$R/selector_full/sage_h128_l4_lr0.001_paths_runtime
-TRAIN_FULL="python -u models/train_gnn.py train $D --config-index sage_h128_l4_lr0.001_paths_runtime --out $R/selector_full --folds 5 --save-networks"
+# round 7's full selector (its validation choice: width 128, depth 4, ends, runtime loss, five fold networks),
+# retrained to keep every fold's weights
+FULL=$R/selector_full/sage_h128_l4_lr0.001_ends_runtime
+TRAIN_FULL="python -u models/train_gnn.py train $D --config-index sage_h128_l4_lr0.001_ends_runtime --out $R/selector_full --folds 5 --save-networks"
 # round 7's choice for this network (small, paths/runtime, first fold network only)
 EPOCH=$(python3 -c "import json; print(json.load(open('experiments/round_7/inference/small_single/sage_h64_l3_lr0.001_paths_runtime/results.json'))['epoch'])")
 SHARDS=${SHARDS:-40}

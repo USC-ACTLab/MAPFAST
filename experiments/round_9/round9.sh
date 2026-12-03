@@ -42,7 +42,7 @@ PLOT=$(sbatch --parsable -J round9_comparison --dependency=afterok$JOBS -o "$LOG
 	-e "$LOGS/%x_%j.err" --time=0:15:00 --mem=4G --mail-type=END,FAIL --mail-user=milan_capoor@brown.edu \
 	--wrap "source pytorch.venvsource/bin/activate && python -u tools/plots.py $RUNS \
 	--run MAPFASTv2 $D experiments/round_5/logs/MAPFASTv2_7883079.out experiments/round_7/latency/cnn.json \
-	--run MAPFAST_GNN $D/gnn-optimized $G/optimized/sage_h128_l4_lr0.001_paths_runtime/results.json \
+	--run MAPFAST_GNN $D/gnn-round7 experiments/round_7/gnn_sweep/sage_h128_l4_lr0.001_ends_runtime/results.json \
 	--run MAPFAST_GNN_small $D/gnn-small_single $G/small_single/sage_h64_l3_lr0.001_paths_runtime/results.json \
 	-o $R/comparison")
 echo "Comparison: job $PLOT ($R/comparison)"
