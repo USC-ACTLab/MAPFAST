@@ -22,6 +22,7 @@ import json
 import math
 import os
 import random
+import re
 import sys
 import zlib
 
@@ -283,20 +284,24 @@ def fit(args):
 
 def groups(args):
 	'''groups.csv: every portfolio solver on up to --pairs of PID's groups (>= 2 agents) per ablation instance, with
-	the selector's pick and predicted seconds.'''
+	the selector's pick and predicted seconds; --repick NAME: only the selector's picks of the same groups, in
+	picks_NAME.csv (groups.csv's seconds are reused).'''
 	from selector import Selector
 	import torch
 	torch.set_num_threads(1)
 	selector = Selector(args.selector, args.epoch)
 	instances = [n for n, r in read_rows([os.path.join(args.out, 'instances.csv')], lambda r: r['instance']).items()
 				 if r['ablation'] == '1']
-	path = os.path.join(args.out, 'shards', 'groups{}.csv'.format(args.shard))
+	timed = read_rows([os.path.join(args.out, 'groups.csv')], lambda r: (r['instance'], r['group'])) if args.repick else {}
+	if args.repick:
+		instances = [n for n in instances if (n, '0') in timed]
+	path = os.path.join(args.out, 'shards', '{}{}.csv'.format('picks_' + args.repick if args.repick else 'groups', args.shard))
 	os.makedirs(os.path.dirname(path), exist_ok=True)
 	done = {r['instance'] for r in read_rows([path], lambda r: (r['instance'], r['group'])).values()}
 	run_solver = solver_runner(args.benchmarking)
 	workdir = os.path.join(args.scratch or args.out, 'groups{}'.format(args.shard))
 	os.makedirs(workdir, exist_ok=True)
-	columns = ['instance', 'group', 'agents', 'pick', 'predicted'] + list(selector.solvers)
+	columns = ['instance', 'group', 'agents', 'pick', 'predicted'] + ([] if args.repick else list(selector.solvers))
 	for name in instances[args.shard::args.shards]:
 		if name in done:
 			continue
@@ -310,6 +315,12 @@ def groups(args):
 		if not chosen:
 			continue
 		picks, predicted = selector.pick(instance, chosen), selector.predict(instance, chosen)
+		if args.repick:
+			for k, (group, pick, seconds) in enumerate(zip(chosen, picks, predicted)):
+				assert timed[name, str(k)]['agents'] == str(len(group)), 'not the groups of groups.csv: ' + name
+				append(path, columns, {'instance': name, 'group': k, 'agents': len(group), 'pick': pick, 'predicted': seconds})
+			print(name, len(chosen), 'groups', flush=True)
+			continue
 		def timed(group, solver):
 			'''Seconds of one solver on a group ('' if unsolved), all solvers of a group at once like the benchmark.'''
 			start = time.perf_counter()
@@ -343,8 +354,9 @@ def merge(args):
 		writer = csv.DictWriter(f, COLUMNS)
 		writer.writeheader()
 		writer.writerows(sorted(rows, key=lambda r: (r['instance'], r['method'], r['policy'])))
-	for kind in ('groups',):
-		found = [r for path in sorted(glob.glob(os.path.join(shards, kind + '*.csv'))) for r in csv.DictReader(open(path, newline=''))]
+	kinds = {'groups'} | {re.sub(r'\d+\.csv$', '', os.path.basename(p)) for p in glob.glob(os.path.join(shards, 'picks_*.csv'))}
+	for kind in kinds:
+		found = [r for path in sorted(glob.glob(os.path.join(shards, kind + '[0-9]*.csv'))) for r in csv.DictReader(open(path, newline=''))]
 		if found:
 			with open(os.path.join(args.out, kind + '.csv'), 'w', newline='') as f:
 				writer = csv.DictWriter(f, list(found[0]))
@@ -377,7 +389,9 @@ if __name__ == '__main__':
 						help='method option, e.g. epsilon 0.05 (numbers are read as floats)')
 	parser.add_argument('--policy', default='bcp2', help='solver of every sub-instance (ecbs:W: ECBS with factor W), unless '
 						'--selector (calibrate: the randomized solver; e.g. cbsh2_rtc_chbp)')
-	parser.add_argument('--selector', default=None, help='train_gnn.py --save-networks file: pick each sub-instance\'s solver')
+	parser.add_argument('--selector', nargs='+', default=None, help='train_gnn.py --save-networks file(s) (several: an '
+						'ensemble): pick each sub-instance\'s solver')
+	parser.add_argument('--repick', default=None, help='groups: only the picks of NAME\'s selector on groups.csv\'s groups')
 	parser.add_argument('--epoch', type=int, default=None, help='epoch of the selector\'s network')
 	parser.add_argument('--timeout', type=float, default=300)
 	parser.add_argument('--workers', type=int, default=12, help='solvers running at once')

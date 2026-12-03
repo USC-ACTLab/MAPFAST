@@ -1,6 +1,7 @@
 '''
-MAPFAST-GNN as a selector for arbitrary sets of agents: a fold network saved by `train_gnn.py --save-networks`,
-at a chosen epoch, picks a solver for each group of agents of an instance in one batched forward pass.
+MAPFAST-GNN as a selector for arbitrary sets of agents: fold networks saved by `train_gnn.py --save-networks` (one, or
+several with their outputs averaged), at a chosen epoch, pick a solver for each group of agents of an instance in one
+batched forward pass.
 '''
 import os
 import sys
@@ -14,14 +15,16 @@ from gnn import SolverGNN, collate
 
 class Selector:
 	def __init__(self, weights, epoch):
-		saved = torch.load(weights)
-		self.config, self.solvers = saved['config'], saved['solvers']
-		assert self.config['loss'] != 'censored', 'censored networks need decision_scores'
-		self.global_stats = [s.numpy() for s in saved['global_stats']]
-		self.net = SolverGNN(len(NODE_FEATURES), len(GLOBAL_FEATURES), len(self.solvers), self.config['kind'],
-							 self.config['hidden'], self.config['layers'])
-		self.net.load_state_dict(saved['states'][epoch])
-		self.net.eval()
+		'''weights: a saved fold network's file or a list of them; each network keeps its own feature statistics.'''
+		self.nets = []
+		for path in [weights] if isinstance(weights, str) else weights:
+			saved = torch.load(path)
+			self.config, self.solvers = saved['config'], saved['solvers']
+			assert self.config['loss'] != 'censored', 'censored networks need decision_scores'
+			net = SolverGNN(len(NODE_FEATURES), len(GLOBAL_FEATURES), len(self.solvers), self.config['kind'],
+							self.config['hidden'], self.config['layers'])
+			net.load_state_dict(saved['states'][epoch])
+			self.nets.append((net.eval(), [s.numpy() for s in saved['global_stats']]))
 
 	def pick(self, instance, groups):
 		'''Solver name per group (lists of agent indices) of a decompose.Instance.'''
@@ -41,6 +44,6 @@ class Selector:
 			graphs.update(graph)
 		batch = {'maps': {'map': instance.graph}, 'scenarios': scenarios, 'instances': graphs}
 		reach = self.config['layers'] + 1 if self.config['kind'] == 'sage' else None
-		inputs = collate(list(range(len(groups))), batch, 'cpu', self.global_stats, self.config['edges'] == 'paths', reach)
 		with torch.inference_mode():
-			return self.net(*inputs, len(groups))
+			return torch.stack([net(*collate(list(range(len(groups))), batch, 'cpu', stats, self.config['edges'] == 'paths', reach),
+									len(groups)) for net, stats in self.nets]).mean(0)

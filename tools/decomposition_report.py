@@ -5,6 +5,7 @@ python tools/decomposition_report.py OUT [--benchmark RESULTS.csv] [--out DIR (d
 '''
 import argparse
 import csv
+import glob
 import os
 import re
 import shutil
@@ -323,14 +324,19 @@ def family_figure(rows, policy, out):
 	fig.legend(*axes[0].get_legend_handles_labels(), fontsize=8, loc='lower center', bbox_to_anchor=(0.5, 1.0), ncol=4, frameon=False)
 	save_both(fig, os.path.join(out, 'families'))
 
-def groups_table(groups, out):
-	'''tab:groups: the selector against always-bcp2 and the oracle on PID's sub-instances.'''
+def groups_table(groups, out, repicked={}):
+	'''tab:groups: the selector against always-bcp2 and the oracle on PID's sub-instances; repicked: {name: picks_NAME.csv
+	rows}, other selectors' picks of the same groups.'''
 	solvers = [k for k in groups[0] if k not in ('instance', 'group', 'agents', 'pick', 'predicted')]
 	times = np.array([[float(g[s]) if g[s] != '' else np.nan for s in solvers] for g in groups])
 	limit = np.nanmax(times) if np.isfinite(times).any() else 1.
 	capped = np.where(np.isnan(times), limit, times)
-	picks = {'Always bcp2': [solvers.index('bcp2')] * len(groups), 'Selector': [solvers.index(g['pick']) for g in groups],
-			 'Oracle': list(np.argmin(capped, axis=1))}
+	picks = {'Always bcp2': [solvers.index('bcp2')] * len(groups), 'Selector': [solvers.index(g['pick']) for g in groups]}
+	for name, rows in repicked.items():
+		pick = {(r['instance'], r['group']): r['pick'] for r in rows}
+		if all((g['instance'], g['group']) in pick for g in groups):
+			picks['Selector ({})'.format(name)] = [solvers.index(pick[g['instance'], g['group']]) for g in groups]
+	picks['Oracle'] = list(np.argmin(capped, axis=1))
 	rows = []
 	for label, pick in picks.items():
 		chosen = capped[np.arange(len(groups)), pick]
@@ -396,7 +402,8 @@ if __name__ == '__main__':
 		paper_calibration(pairs, paper)
 	groups = read_csv(os.path.join(args.experiment, 'groups.csv'))
 	if groups:
-		groups_table(groups, paper)
+		repicked = {os.path.basename(p)[len('picks_'):-len('.csv')]: read_csv(p) for p in sorted(glob.glob(os.path.join(args.experiment, 'picks_*.csv')))}
+		groups_table(groups, paper, repicked)
 	for figure in ('scaling.pdf', 'calibration.pdf', 'paired.pdf', 'families.pdf'):
 		if os.path.exists(os.path.join(out, figure)):
 			shutil.copy(os.path.join(out, figure), paper)

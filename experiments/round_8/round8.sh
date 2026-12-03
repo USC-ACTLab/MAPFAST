@@ -8,6 +8,7 @@
 #   SELECTOR_JOB=<id> AFTER=<ids> bash experiments/round_8/round8.sh calibration    # resume calibration, fit again
 #   SELECTOR_JOB=<id> TASKS=0-9 bash experiments/round_8/round8.sh improved           # some improvement tasks again
 #   bash experiments/round_8/round8.sh finish    # killed runs again, calibrated PID, no-decomposition baseline, report
+#   bash experiments/round_8/round8.sh full      # GPU, ~2 x 3 h: the full 5-network selector, its picks of the groups
 # Instances: the test split plus 200 unsolved instances of 250-500 agents. Calibration starts at once; the methods
 # (tools/decompose.py, run by tools/decomposition_experiment.py) wait for the selector; a last job merges and reports.
 set -eo pipefail
@@ -19,6 +20,9 @@ LOGS=$R/logs
 BENCH=~/MAPF-Benchmarking
 RESULTS=$BENCH/experiments/movingai_10-500-agents_300s_bcp1-lazycbs/results.csv
 SELECTOR=$R/selector/sage_h64_l3_lr0.001_paths_runtime/fold1of5.pt
+# round 7's full selector (width 128, depth 4, five fold networks), retrained to keep every fold's weights
+FULL=$R/selector_full/sage_h128_l4_lr0.001_paths_runtime
+TRAIN_FULL="python -u models/train_gnn.py train $D --config-index sage_h128_l4_lr0.001_paths_runtime --out $R/selector_full --folds 5 --save-networks"
 # round 7's choice for this network (small, paths/runtime, first fold network only)
 EPOCH=$(python3 -c "import json; print(json.load(open('experiments/round_7/inference/small_single/sage_h64_l3_lr0.001_paths_runtime/results.json'))['epoch'])")
 SHARDS=${SHARDS:-40}
@@ -127,6 +131,25 @@ finish)
 	sbatch -J round8_report --dependency=afterany:$methods:$improved:$corrected:$single -o "$LOGS/%x_%j.out" \
 		-e "$LOGS/%x_%j.err" --cpus-per-task=1 --mem=8G --time=1:00:00 $R/round8.sh report
 	echo "methods: array $methods, improved: array $improved, corrected: array $corrected, single: array $single"
+	;;
+full)
+	# the folds (two GPUs at once), then the epoch on their pooled out-of-fold outputs, then its picks of the groups
+	folds=$(sbatch --parsable -J round8_full --array=1-5%2 -o "$LOGS/%x_%a.out" -e "$LOGS/%x_%a.err" --open-mode=append \
+		-p gpu --gres=gpu:1 --cpus-per-task=2 --mem=16G --time=4:00:00 \
+		--wrap "source pytorch.venvsource/bin/activate && $TRAIN_FULL --fold \$SLURM_ARRAY_TASK_ID")
+	selected=$(sbatch --parsable -J round8_full_select --dependency=afterok:$folds -o "$LOGS/%x_%j.out" -e "$LOGS/%x_%j.err" \
+		--cpus-per-task=2 --mem=16G --time=1:00:00 --wrap "source pytorch.venvsource/bin/activate && $TRAIN_FULL")
+	sbatch -J round8_repick --dependency=afterok:$selected -o "$LOGS/%x_%j.out" -e "$LOGS/%x_%j.err" \
+		--cpus-per-task=1 --mem=16G --time=2:00:00 $R/round8.sh repick
+	echo "folds: array $folds, selection: $selected"
+	;;
+repick)
+	# the full selector's picks of the groups check's sub-instances (same groups: --pairs 3), then the report
+	source pytorch.venvsource/bin/activate
+	module load boost yaml-cpp gurobi
+	epoch=$(python3 -c "import json; print(json.load(open('$FULL/results.json'))['epoch'])")
+	$EXPERIMENT groups $OUT $COMMON --selector $FULL/fold{1..5}of5.pt --epoch $epoch --repick full --pairs 3
+	$R/round8.sh report
 	;;
 calibration)
 	# calibration (resumed), then the fit and the corrected runs; AFTER=<ids> delays the final report for other jobs too
