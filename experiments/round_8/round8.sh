@@ -3,6 +3,7 @@
 #   mkdir -p experiments/round_8/logs && bash experiments/round_8/round8.sh selector    # GPU, ~2 h: the selector's weights
 #   SELECTOR_JOB=<its job id> bash experiments/round_8/round8.sh                        # everything else
 #   bash experiments/round_8/round8.sh ecbs                                             # every method with ECBS (w = 1.5)
+#   bash experiments/round_8/round8.sh mddsat     # ID, LayeredMAPF, PID(+) with MDD-SAT on every group (ablation instances)
 #   CALIBRATION_JOB=<id> SELECTOR_JOB=<id> bash experiments/round_8/round8.sh improve    # PID+, its ablations, full ID,
 #       dynamic LayeredMAPF, calibrated probabilities, the selector on sub-instances; then merges and reports again
 #   SELECTOR_JOB=<id> AFTER=<ids> bash experiments/round_8/round8.sh calibration    # resume calibration, fit again
@@ -102,6 +103,23 @@ ecbs)
 	sbatch -J round8_ecbs_report --dependency=afterany:$array -o "$LOGS/%x_%j.out" -e "$LOGS/%x_%j.err" --cpus-per-task=1 \
 		--mem=8G --time=1:00:00 --wrap "source pytorch.venvsource/bin/activate && $EXPERIMENT merge $E && \
 		python tools/decomposition_report.py $E --benchmark $RESULTS --policy ecbs:1.5"
+	;;
+mddsat)
+	# MDD-SAT (reLOC's mdd encoding, Surynek et al. 2016) on every group, as in Surynek et al. 2017's ID + MDD-SAT;
+	# on the ablation instances only (MDD-SAT times out often); best single solver and portfolio: benchmarked seconds
+	M=$R/decomposition_mddsat
+	mkdir -p $M && cp $OUT/instances.csv $M/
+	methods="single standley standley_avoid layered_dynamic pid pid_plus"
+	array=$(sbatch --parsable -J round8_mddsat --array=0-19 -o "$LOGS/%x_%a.out" -e "$LOGS/%x_%a.err" --open-mode=append \
+		--nodes=1 --cpus-per-task=12 --mem=96G --time=8:00:00 \
+		--wrap "$setup && $EXPERIMENT run $M $COMMON --policy reloc --workers 12 --methods $methods \
+		--main none --shard \$SLURM_ARRAY_TASK_ID --shards 20")
+	sbatch -J round8_mddsat_report --dependency=afterany:$array -o "$LOGS/%x_%j.out" -e "$LOGS/%x_%j.err" --cpus-per-task=1 \
+		--mem=8G --time=1:00:00 --wrap "source pytorch.venvsource/bin/activate && \
+		$EXPERIMENT run $M $COMMON --policy bcp2 --methods whole --main none && \
+		$EXPERIMENT run $M $COMMON --policy portfolio --methods whole --main none && \
+		$EXPERIMENT merge $M && python tools/decomposition_report.py $M --benchmark $RESULTS --policy reloc"
+	echo "mddsat: array $array (resubmit to resume)"
 	;;
 improve)
 	source pytorch.venvsource/bin/activate
