@@ -7,6 +7,7 @@
 #       dynamic LayeredMAPF, calibrated probabilities, the selector on sub-instances; then merges and reports again
 #   SELECTOR_JOB=<id> AFTER=<ids> bash experiments/round_8/round8.sh calibration    # resume calibration, fit again
 #   SELECTOR_JOB=<id> TASKS=0-9 bash experiments/round_8/round8.sh improved           # some improvement tasks again
+#   bash experiments/round_8/round8.sh finish    # killed runs again, calibrated PID, no-decomposition baseline, report
 # Instances: the test split plus 200 unsolved instances of 250-500 agents. Calibration starts at once; the methods
 # (tools/decompose.py, run by tools/decomposition_experiment.py) wait for the selector; a last job merges and reports.
 set -eo pipefail
@@ -33,9 +34,9 @@ submit_calibration() {
 		-e "$LOGS/%x_%a.err" --open-mode=append --cpus-per-task=1 --mem=8G --time=6:00:00 \
 		--wrap "$setup && $EXPERIMENT calibrate $OUT $COMMON --policy cbsh2_rtc_chbp --shard \$SLURM_ARRAY_TASK_ID --shards $CALIBRATION_SHARDS"
 }
-# after CALIBRATION: fit the calibrated probabilities, then PID with them on the ablation instances; prints its id
+# after CALIBRATION (if given): fit the calibrated probabilities, then PID with them on the ablation instances; prints its id
 submit_corrected() {
-	local fitted=$(sbatch --parsable -J round8_fit --dependency=afterok:$1 -o "$LOGS/%x_%j.out" -e "$LOGS/%x_%j.err" \
+	local fitted=$(sbatch --parsable -J round8_fit ${1:+--dependency=afterok:$1} -o "$LOGS/%x_%j.out" -e "$LOGS/%x_%j.err" \
 		--cpus-per-task=1 --mem=8G --time=0:30:00 \
 		--wrap "source pytorch.venvsource/bin/activate && $EXPERIMENT merge $OUT && $EXPERIMENT fit $OUT")
 	sbatch --parsable -J round8_corrected --dependency=afterok:$fitted${SELECTOR_JOB:+:$SELECTOR_JOB} --array=0-9 \
@@ -44,12 +45,22 @@ submit_corrected() {
 		--methods pid_corrected --main none --option correction $OUT/npc_correction.json --shard \$SLURM_ARRAY_TASK_ID --shards 10"
 }
 
+# one (instance, method) at a time with 12 solvers at once; the ablations only on the ablation instances; $1: the
+# array's tasks (of SHARDS), $2: more run options; prints its id
+submit_methods() {
+	sbatch --parsable -J round8_methods ${SELECTOR_JOB:+--dependency=afterok:$SELECTOR_JOB} --array=$1 \
+		-o "$LOGS/%x_%a.out" -e "$LOGS/%x_%a.err" --open-mode=append --nodes=1 --cpus-per-task=12 --mem=96G --time=8:00:00 \
+		--wrap "$setup && $EXPERIMENT run $OUT $COMMON --selector $SELECTOR --epoch $EPOCH --workers 12 $2 \
+		--methods whole standley layered routing pid pid_stoer_wagner pid_karger pid_components pid_restart naive_space naive_time layered_parallel \
+		--shard \$SLURM_ARRAY_TASK_ID --shards $SHARDS"
+}
+
 # PID+, Standley's full ID and dynamic LayeredMAPF everywhere; PID+'s components on the ablation instances; $1: the
-# array's tasks (of SHARDS); prints its id
+# array's tasks (of SHARDS), $2: more run options; prints its id
 submit_improved() {
 	sbatch --parsable -J round8_improved ${SELECTOR_JOB:+--dependency=afterok:$SELECTOR_JOB} --array=$1 -o "$LOGS/%x_%a.out" \
 		-e "$LOGS/%x_%a.err" --open-mode=append --nodes=1 --cpus-per-task=12 --mem=96G --time=8:00:00 \
-		--wrap "$setup && $EXPERIMENT run $OUT $COMMON --selector $SELECTOR --epoch $EPOCH --workers 12 --tag _improved \
+		--wrap "$setup && $EXPERIMENT run $OUT $COMMON --selector $SELECTOR --epoch $EPOCH --workers 12 --tag _improved $2 \
 		--methods standley_avoid layered_dynamic pid_plus pid_avoid pid_paths pid_runtime pid_race \
 		--main standley_avoid layered_dynamic pid_plus --shard \$SLURM_ARRAY_TASK_ID --shards $SHARDS"
 }
@@ -68,12 +79,7 @@ selector)
 	python -c "import networkx, yaml" 2>/dev/null || pip install --no-cache-dir networkx pyyaml
 	[ -f $OUT/instances.csv ] || $EXPERIMENT instances $OUT --dataset $D --results $RESULTS
 	calibration=$(submit_calibration)
-	# one (instance, method) at a time with 12 solvers at once; the ablations only on the ablation instances
-	methods=$(sbatch --parsable -J round8_methods ${SELECTOR_JOB:+--dependency=afterok:$SELECTOR_JOB} --array=0-$((SHARDS - 1)) \
-		-o "$LOGS/%x_%a.out" -e "$LOGS/%x_%a.err" --open-mode=append --nodes=1 --cpus-per-task=12 --mem=96G --time=8:00:00 \
-		--wrap "$setup && $EXPERIMENT run $OUT $COMMON --selector $SELECTOR --epoch $EPOCH --workers 12 \
-		--methods whole standley layered routing pid pid_stoer_wagner pid_karger pid_components pid_restart naive_space naive_time layered_parallel \
-		--shard \$SLURM_ARRAY_TASK_ID --shards $SHARDS")
+	methods=$(submit_methods 0-$((SHARDS - 1)))
 	sbatch -J round8_report --dependency=afterany:$calibration:$methods -o "$LOGS/%x_%j.out" -e "$LOGS/%x_%j.err" \
 		--cpus-per-task=1 --mem=8G --time=1:00:00 $R/round8.sh report
 	echo "calibration: array $calibration, methods: array $methods (resubmit either with the same command to resume)"
@@ -106,6 +112,21 @@ improve)
 improved)
 	# some of the improvements' tasks again (resumable), e.g. TASKS=0-9
 	echo "improved: array $(submit_improved ${TASKS:?set TASKS, e.g. 0-9})"
+	;;
+finish)
+	# the runs whose solvers died from a signal (Dec 1, 07:00-11:30, any node) and the two shards orz900d's path-count
+	# overflow stopped, again; PID with calibrated probabilities; every instance solved whole by the selector's pick,
+	# timed live like the methods (the whole-instance rows use benchmarked seconds); then the report
+	methods=$(submit_methods 3,5,16,18,20,23-32,37,38 --retry)
+	improved=$(submit_improved 13,19,27,29,30,35 --retry)
+	corrected=$(submit_corrected)
+	single=$(sbatch --parsable -J round8_single --array=0-$((SHARDS - 1)) -o "$LOGS/%x_%a.out" -e "$LOGS/%x_%a.err" \
+		--open-mode=append --cpus-per-task=1 --mem=8G --time=2:00:00 \
+		--wrap "$setup && $EXPERIMENT run $OUT $COMMON --selector $SELECTOR --epoch $EPOCH --workers 1 --tag _single \
+		--methods single --main single --shard \$SLURM_ARRAY_TASK_ID --shards $SHARDS")
+	sbatch -J round8_report --dependency=afterany:$methods:$improved:$corrected:$single -o "$LOGS/%x_%j.out" \
+		-e "$LOGS/%x_%j.err" --cpus-per-task=1 --mem=8G --time=1:00:00 $R/round8.sh report
+	echo "methods: array $methods, improved: array $improved, corrected: array $corrected, single: array $single"
 	;;
 calibration)
 	# calibration (resumed), then the fit and the corrected runs; AFTER=<ids> delays the final report for other jobs too

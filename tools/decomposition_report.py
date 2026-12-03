@@ -126,10 +126,11 @@ def write_tabular(path, columns, header, rows):
 		f.write('\n'.join(lines) + '\n')
 
 def cpu_seconds(row):
-	'''Solver, selection and decomposition seconds; a parallel portfolio runs ten solvers until the first finishes.'''
+	'''Solver, selection and decomposition seconds, at least the wall time (a failed run records none); a parallel
+	portfolio runs ten solvers until the first finishes.'''
 	if row['method'] == 'whole':
 		return float(row['seconds']) * (10 if row['policy'] == 'portfolio' else 1)
-	return sum(number(row, k) for k in ('solve', 'select', 'decompose') if row[k] != '')
+	return max(sum(number(row, k) for k in ('solve', 'select', 'decompose') if row[k] != ''), float(row['seconds']))
 
 def speedup(base, run, resamples=1000, seed=0):
 	'''Total seconds of `base` over `run` on their common instances, with a paired bootstrap 95% interval.'''
@@ -177,8 +178,9 @@ def paper_ablations(rows, policy, out):
 			continue
 		label, method = entry
 		run = {i: r for i, r in select(rows, method, policy).items() if i in instances} if method else {}
-		table.append([label] + ([format_cell(np.mean([r['solved'] == '1' for r in run.values()])), format_cell(np.mean([float(r['seconds']) for r in run.values()]), 1),
-								 format_cell(mean([number(r, 'replanned') for r in run.values()]), 1)] if run else ['--'] * 3))
+		if run:
+			table.append([label, format_cell(np.mean([r['solved'] == '1' for r in run.values()])), format_cell(np.mean([float(r['seconds']) for r in run.values()]), 1),
+						  format_cell(mean([number(r, 'replanned') for r in run.values()]), 1)])
 	write_tabular(os.path.join(out, 'tab_pid_ablation.tex'), 'lccc', 'Variant & Success $\\uparrow$ & Runtime (s) $\\downarrow$ & Recomp. $\\downarrow$', table)
 
 def paper_calibration(pairs, out):
@@ -241,7 +243,7 @@ def calibration_figure(pairs, out):
 	ax.scatter([], [], s=22, facecolors=TEXT_2, edgecolors=TEXT_2, label='uniform sampler')
 	ax.scatter([], [], s=22, facecolors='none', edgecolors=TEXT_2, label='solver / mixed')
 	ax.set(xlabel='Naive collision probability', ylabel='Empirical collision probability', xlim=(-0.02, 1.02), ylim=(-0.02, 1.02), aspect='equal')
-	ax.legend(fontsize=7, loc='upper left', ncol=2)
+	ax.legend(fontsize=7, loc='upper center', bbox_to_anchor=(0.5, -0.14), ncol=3, frameon=False)
 	save_both(fig, os.path.join(out, 'calibration'))
 
 def save_both(fig, base):
@@ -315,10 +317,10 @@ def family_figure(rows, policy, out):
 		axes[0].bar(x, [np.mean([r['solved'] == '1' for r in c]) if c else 0 for c in columns], width, color=color, label=label)
 		axes[1].bar(x, [np.mean([float(r['seconds']) for r in c]) if c else 0 for c in columns], width, color=color)
 	for ax, ylabel in zip(axes, ('Fraction solved', 'Mean seconds')):
-		ax.set_xticks(range(len(families)), families)
+		ax.set_xticks(range(len(families)), families, rotation=20)
 		ax.set_ylabel(ylabel)
 	axes[1].set_yscale('log')
-	axes[0].legend(fontsize=7, loc='lower left')
+	fig.legend(*axes[0].get_legend_handles_labels(), fontsize=8, loc='lower center', bbox_to_anchor=(0.5, 1.0), ncol=4, frameon=False)
 	save_both(fig, os.path.join(out, 'families'))
 
 def groups_table(groups, out):
@@ -373,7 +375,8 @@ if __name__ == '__main__':
 	out = args.out or os.path.join(args.experiment, 'report')
 	os.makedirs(out, exist_ok=True)
 	rows = read_csv(os.path.join(args.experiment, 'results.csv'))
-	pairs = [p for p in read_csv(os.path.join(args.experiment, 'calibration.csv')) or [] if p['empirical'] != '']
+	# a naive probability of nan: path counts that overflowed (orz900d, before that was fixed)
+	pairs = [p for p in read_csv(os.path.join(args.experiment, 'calibration.csv')) or [] if p['empirical'] != '' and np.isfinite(float(p['naive']))]
 	paper = os.path.join(out, 'paper')
 	os.makedirs(paper, exist_ok=True)
 	if rows:

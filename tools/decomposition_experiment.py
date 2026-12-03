@@ -170,7 +170,8 @@ def run(args):
 	shard = '{}{}'.format(args.shard, args.tag)
 	path = os.path.join(args.out, 'shards', 'shard{}.csv'.format(shard))
 	os.makedirs(os.path.dirname(path), exist_ok=True)
-	done = read_rows([path], lambda r: (r['instance'], r['method'], r['policy']))
+	done = {k: r for k, r in read_rows([path], lambda r: (r['instance'], r['method'], r['policy'])).items()
+			if not (args.retry and r['reason'] == 'killed')}
 	policy, name = args.policy, args.policy
 	if args.selector:
 		from selector import Selector
@@ -268,7 +269,7 @@ def fit(args):
 	'''npc_correction.json: isotonic regression (pool adjacent violators) of the empirical on the naive probability.'''
 	pairs = sorted((float(r['naive']), float(r['empirical'])) for r in read_rows(
 		[os.path.join(args.out, 'calibration.csv')], lambda r: (r['instance'], r['size_a'], r['size_b'], r['expected'])).values()
-		if r['empirical'] != '')
+		if r['empirical'] != '' and math.isfinite(float(r['naive'])))
 	blocks = []  # [mean, weight, last naive]
 	for naive, empirical in pairs:
 		blocks.append([empirical, 1, naive])
@@ -385,6 +386,7 @@ if __name__ == '__main__':
 	parser.add_argument('--pairs', type=int, default=30, help='calibrate: group pairs per instance; groups: groups per instance')
 	parser.add_argument('--epsilon', type=float, default=0.01, help='calibrate: PID\'s pruning threshold')
 	parser.add_argument('--max-group', type=int, default=8, help='calibrate: largest group to sample solutions of')
+	parser.add_argument('--retry', action='store_true', help='run: redo the runs whose solver was killed by a signal')
 	parser.add_argument('--tag', default='', help='run: suffix of this run\'s shard files (arrays running at once)')
 	parser.add_argument('--shard', type=int, default=0)
 	parser.add_argument('--shards', type=int, default=1)

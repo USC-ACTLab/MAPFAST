@@ -1,0 +1,169 @@
+instance,set,method,policy,solved,reason,seconds,decompose,select,solve,solves,groups,rounds,replanned,max_group,soc,makespan,picks,avoided,winner
+Berlin_1_256-random-2_agents60.yaml,test,pid_plus,selector,1,,1.0675653629004955,0.037845,0.543818,0.461401,1,1,0,0,60,10040,364,"{""bcp2"": 1}",,whole
+random-64-64-20-random-1_agents120.yaml,test,pid_plus,selector,1,,0.8970728628337383,0.010037,0.124651,0.744197,1,1,0,0,120,4971,101,"{""bcp2"": 1}",,whole
+lak303d-random-16_agents90.yaml,test,pid_runtime,selector,1,,35.92044918984175,0.500109,0.186991,35.3393,1,2,0,0,89,16572,454,"{""bcp2"": 1}",,
+Boston_0_256-random-18_agents180.yaml,test,layered_dynamic,selector,1,,4.048429690301418,0.97809,0.0,0.0,0,180,0,0,1,35318,467,{},,
+Boston_0_256-even-9_agents10.yaml,test,standley_avoid,selector,1,,0.053499985486269,0.011348,0.0,0.0,0,10,1,1,1,2208,467,{},1,
+orz900d-random-2_agents10.yaml,test,standley_avoid,selector,1,,0.36814041808247566,0.037206,0.0,0.0,0,10,5,5,1,10868,2434,{},5,
+den520d-random-7_agents450.yaml,large,pid_plus,selector,0,timeout,300.0,0.0,0.0,0.0,0,,0,0,1,,,{},,
+warehouse-10-20-10-2-1-random-16_agents80.yaml,test,standley_avoid,selector,1,,138.9703592658043,0.012711,0.336816,136.77022,36,80,112,539,37,7501,194,"{""reloc"": 15, ""bcp1"": 2, ""bcp2"": 7, ""cbsh2_rtc_bp"": 12}",76,
+ht_chantry-random-11_agents120.yaml,test,standley_avoid,selector,1,,65.54702369123697,0.00946,1.125584,60.436386,85,120,173,2304,86,10108,179,"{""reloc"": 24, ""bcp1"": 11, ""bcp2"": 50}",88,
+w_woundedcoast-even-5_agents80.yaml,test,standley_avoid,selector,1,,17.468323830515146,0.02214,1.079561,11.121027,39,80,84,348,40,42585,1030,"{""bcp2"": 39}",45,
+random-64-64-10-random-1_agents10.yaml,test,layered_dynamic,selector,1,,0.03854250907897949,0.014976,0.0,0.0,0,10,0,0,1,473,69,{},,
+random-64-64-20-random-25_agents300.yaml,large,pid_runtime,selector,0,timeout,300.0,0.579623,0.115912,299.444535,1,1,0,0,300,,,"{""lazycbs"": 1}",,
+empty-32-32-even-12_agents40.yaml,test,standley_avoid,selector,1,,0.5076302401721478,0.011416,0.023595,0.295124,6,40,24,34,4,789,45,"{""reloc"": 6}",18,
+empty-16-16-random-4_agents50.yaml,test,pid_plus,selector,1,,0.25606493651866913,0.006739,0.174977,0.05649,1,1,0,0,50,590,26,"{""bcp2"": 1}",,whole
+lak303d-random-21_agents50.yaml,test,pid_plus,selector,1,,0.7969633191823959,0.013155,0.26562,0.454207,1,1,0,0,50,10398,461,"{""bcp2"": 1}",,whole
+random-32-32-10-even-9_agents20.yaml,test,layered_dynamic,selector,1,,0.03762206807732582,0.008464,0.0,0.0,0,20,0,0,1,646,54,{},,
+random-32-32-20-random-14_agents400.yaml,large,pid_paths,selector,0,timeout,300.0,0.543327,0.078283,1519.952829,10,11,0,0,73,,,"{""reloc"": 2, ""bcp2"": 8}",,
+Boston_0_256-even-5_agents140.yaml,test,standley_avoid,selector,1,,39.72332722693682,0.015433,1.709712,29.257665,51,140,153,913,48,35253,490,"{""bcp1"": 11, ""bcp2"": 40}",102,
+Berlin_1_256-even-14_agents140.yaml,test,standley_avoid,selector,1,,20.389264937490225,0.011836,0.961866,13.30059,34,140,110,391,33,30513,464,"{""bcp1"": 2, ""bcp2"": 32}",76,
+ht_mansion_n-even-8_agents80.yaml,test,pid_plus,selector,1,,1.0931748524308205,0.010625,0.265505,0.773995,1,1,0,0,80,11224,269,"{""bcp2"": 1}",,whole
+den520d-even-24_agents300.yaml,large,standley_avoid,selector,0,timeout,300.0,0.011569,3.194616,277.639793,134,300,246,2362,111,,,"{""bcp1"": 70, ""bcp2"": 61, ""reloc"": 3}",112,
+maze-128-128-10-random-5_agents20.yaml,test,pid_avoid,selector,1,,1.8441619649529457,1.062485,0.066629,0.715385,3,3,1,19,19,4539,421,"{""bcp2"": 2, ""bcp1"": 1}",,
+random-32-32-20-even-8_agents90.yaml,test,layered_dynamic,selector,1,,0.18098457902669907,0.0153,0.0,0.0,0,90,0,0,1,2598,49,{},,
+orz900d-random-5_agents350.yaml,large,pid_plus,selector,0,timeout,300.0,0.0,0.0,0.0,0,,0,0,1,,,{},,
+random-64-64-10-random-1_agents200.yaml,test,pid_plus,selector,1,,2.5176996998488903,0.006953,0.382118,2.09226,1,1,0,0,200,8406,97,"{""lazycbs"": 1}",,whole
+Paris_1_256-even-17_agents20.yaml,test,standley_avoid,selector,1,,0.19862943142652512,0.019488,0.0,0.0,0,20,6,6,1,5206,505,{},6,
+Boston_0_256-even-10_agents500.yaml,large,pid_plus,selector,0,timeout,300.0,0.0,0.0,0.0,0,,0,0,1,,,{},,
+room-64-64-16-random-11_agents350.yaml,large,pid_avoid,selector,0,timeout,300.0,0.921326,0.210906,2480.518613,20,22,0,0,85,,,"{""reloc"": 6, ""bcp2"": 6, ""bcp1"": 4, ""cbsh2_rtc_bp"": 3, ""cbsh2_rtc_chbp"": 1}",,
+maze-32-32-2-even-11_agents10.yaml,test,layered_dynamic,selector,1,,0.038339413702487946,0.021619,0.0,0.0,0,10,0,0,1,499,99,{},,
+random-64-64-10-random-2_agents30.yaml,test,pid_plus,selector,1,,0.4422288239002228,0.007688,0.350378,0.061117,1,1,0,0,30,1106,83,"{""bcp2"": 1}",,whole
+brc202d-even-10_agents100.yaml,test,pid_plus,selector,1,,3.845389887690544,0.028589,0.815788,2.947483,1,1,0,0,100,55939,1097,"{""bcp2"": 1}",,whole
+den520d-even-12_agents60.yaml,test,pid_plus,selector,1,,0.9736299067735672,0.011554,0.568868,0.356707,1,1,0,0,60,13151,412,"{""bcp2"": 1}",,whole
+brc202d-even-10_agents100.yaml,test,pid_runtime,selector,1,,9.534508045762777,6.269744,0.481942,3.057305,1,4,0,0,97,55939,1097,"{""bcp2"": 1}",,
+warehouse-20-40-10-2-1-even-16_agents100.yaml,test,layered_dynamic,selector,1,,1.3466649129986763,0.245375,0.0,0.0,0,100,0,0,1,22180,424,{},,
+empty-16-16-random-4_agents50.yaml,test,layered_dynamic,selector,1,,0.06323538348078728,0.006037,0.0,0.0,0,50,0,0,1,671,26,{},,
+den520d-even-8_agents70.yaml,test,layered_dynamic,selector,1,,1.73048160597682,0.343182,0.0,0.0,0,70,0,0,1,14751,415,{},,
+random-64-64-20-random-8_agents80.yaml,test,pid_paths,selector,1,,3.8750742487609386,0.512373,0.14365,5.005191,17,10,5,360,79,3467,82,"{""cbsh2_rtc_chbp"": 2, ""bcp2"": 8, ""reloc"": 4, ""cbsh2_rtc_bp"": 3}",,
+Paris_1_256-even-23_agents350.yaml,large,pid_race,selector,0,timeout,300.0,0.0,0.0,0.0,0,,0,0,1,,,{},,
+lak303d-even-4_agents80.yaml,test,layered_dynamic,selector,1,,1.98606650903821,0.136657,0.0,0.0,0,80,0,0,1,18174,475,{},,
+ht_chantry-random-18_agents100.yaml,test,pid_plus,selector,1,,2.0682961493730545,0.008238,0.429695,1.601356,1,1,0,0,100,9681,188,"{""bcp2"": 1}",,whole
+empty-16-16-even-18_agents20.yaml,test,pid_plus,selector,1,,0.40945346653461456,0.004086,0.346414,0.043586,1,1,0,0,20,236,26,"{""cbsh2_rtc"": 1}",,whole
+random-64-64-10-random-13_agents50.yaml,test,pid_plus,selector,1,,0.47543181106448174,0.008894,0.380582,0.068811,1,1,0,0,50,2150,85,"{""bcp2"": 1}",,whole
+ht_chantry-even-12_agents60.yaml,test,layered_dynamic,selector,1,,0.6215492635965347,0.052486,0.0,0.0,0,60,0,0,1,6461,196,{},,
+warehouse-20-40-10-2-2-random-22_agents100.yaml,test,pid_race,selector,1,,1.1153381615877151,0.015151,0.59946,0.465892,1,1,0,0,100,18178,433,"{""bcp2"": 1}",,whole
+room-64-64-8-random-2_agents20.yaml,test,pid_paths,selector,1,,0.7892627976834774,0.489366,0.0398,0.584637,7,7,2,24,13,1176,103,"{""reloc"": 4, ""bcp1"": 1, ""cbsh2_rtc_bp"": 1, ""bcp2"": 1}",,
+random-64-64-10-even-17_agents50.yaml,test,pid_plus,selector,1,,0.483244389295578,0.003791,0.386465,0.068126,1,1,0,0,50,2690,104,"{""bcp2"": 1}",,whole
+Berlin_1_256-random-8_agents200.yaml,test,pid_plus,selector,1,,43.01517719402909,0.015591,0.824957,42.117124,1,1,0,0,200,38506,432,"{""bcp2"": 1}",,whole
+warehouse-10-20-10-2-1-even-7_agents40.yaml,test,pid_plus,selector,1,,0.5189601667225361,0.007882,0.408132,0.085148,1,1,0,0,40,3481,179,"{""bcp2"": 1}",,whole
+empty-8-8-random-3_agents10.yaml,test,pid_race,selector,1,,0.4699034243822098,0.00753,0.364004,0.079322,1,1,0,0,10,57,9,"{""ecbs"": 1}",,whole
+warehouse-10-20-10-2-2-random-9_agents500.yaml,large,pid_plus,selector,0,timeout,300.0,0.0,0.0,0.0,0,,0,0,1,,,{},,
+random-32-32-20-even-24_agents20.yaml,test,standley_avoid,selector,1,,0.11961421370506287,0.006251,0.004565,0.062705,1,20,8,9,2,520,52,"{""reloc"": 1}",7,
+maze-32-32-4-even-2_agents50.yaml,test,layered_dynamic,selector,1,,5.049692403525114,0.017547,0.004662,3.814725,1,49,0,0,2,3390,185,"{""reloc"": 1}",,
+ht_chantry-random-2_agents500.yaml,large,standley_avoid,selector,0,timeout,300.0,0.009347,2.791509,275.213048,262,500,303,4457,134,,,"{""reloc"": 105, ""bcp1"": 44, ""bcp2"": 110, ""cbsh2_rtc_bp"": 3}",41,
+empty-8-8-random-4_agents20.yaml,test,pid_runtime,selector,1,,0.5961533300578594,0.539874,0.011156,0.029851,1,3,0,0,18,81,9,"{""bcp2"": 1}",,
+random-32-32-10-random-17_agents300.yaml,large,pid_paths,selector,0,timeout,300.0,0.727162,0.06096,308.715266,9,9,0,0,67,,,"{""bcp2"": 5, ""cbsh2_rtc_chbp"": 1, ""reloc"": 2, ""lazycbs"": 1}",,
+w_woundedcoast-even-22_agents80.yaml,test,standley_avoid,selector,1,,30.276402071118355,0.021646,1.44814,23.3185,40,80,90,683,41,41425,1027,"{""bcp2"": 36, ""bcp1"": 4}",50,
+random-64-64-20-random-9_agents140.yaml,test,layered_dynamic,selector,1,,0.49495891481637955,0.065117,0.0,0.0,0,140,0,0,1,7140,101,{},,
+random-32-32-20-random-13_agents60.yaml,test,standley_avoid,selector,1,,2.9002052918076515,0.005725,0.180787,1.90717,38,60,59,638,39,1343,51,"{""reloc"": 17, ""cbsh2_rtc_bp"": 2, ""lazycbs"": 5, ""bcp2"": 14}",21,
+warehouse-20-40-10-2-2-even-20_agents140.yaml,test,pid_paths,selector,1,,9.629673581570387,5.797909,1.383918,3.995091,17,10,4,541,139,32185,455,"{""bcp2"": 15, ""bcp1"": 2}",,
+warehouse-20-40-10-2-1-random-2_agents250.yaml,test,layered_dynamic,selector,1,,5.372206665575504,0.642399,0.0,0.0,0,250,0,0,1,44911,377,{},,
+maze-128-128-10-even-3_agents300.yaml,large,pid_plus,selector,0,timeout,300.0,0.0,0.0,0.0,0,,0,0,1,,,{},,
+random-32-32-10-even-13_agents20.yaml,test,standley_avoid,selector,1,,0.2176356203854084,0.00615,0.008111,0.111868,2,20,9,12,3,483,49,"{""reloc"": 2}",7,
+random-64-64-10-random-21_agents80.yaml,test,pid_runtime,selector,1,,1.1817266531288624,0.766999,0.131975,0.367471,4,5,2,154,78,3400,100,"{""bcp2"": 3, ""reloc"": 1}",,
+empty-16-16-random-4_agents10.yaml,test,standley_avoid,selector,1,,0.007865063846111298,0.001824,0.0,0.0,0,10,1,1,1,135,24,{},1,
+ht_chantry-random-14_agents60.yaml,test,layered_dynamic,selector,1,,0.42524969205260277,0.053546,0.0,0.0,0,60,0,0,1,6408,187,{},,
+den312d-even-21_agents70.yaml,test,pid_plus,selector,1,,1.1712131649255753,0.00764,0.432365,0.709133,1,1,0,0,70,4283,123,"{""bcp2"": 1}",,whole
+den520d-even-3_agents140.yaml,test,pid_plus,selector,1,,12.477569967508316,0.012134,0.701079,11.724884,1,1,0,0,140,26492,393,"{""bcp2"": 1}",,whole
+random-64-64-20-even-10_agents140.yaml,test,layered_dynamic,selector,1,,0.5393940694630146,0.061577,0.0,0.0,0,140,0,0,1,8568,109,{},,
+den520d-even-3_agents50.yaml,test,pid_paths,selector,1,,3.850674245506525,2.963758,0.216425,0.732493,5,6,2,91,47,10663,391,"{""bcp1"": 2, ""bcp2"": 3}",,
+random-64-64-10-random-7_agents40.yaml,test,pid_plus,selector,1,,0.5141277126967907,0.007252,0.441138,0.050997,1,1,0,0,40,1946,93,"{""bcp2"": 1}",,whole
+warehouse-10-20-10-2-1-random-15_agents250.yaml,large,pid_paths,selector,0,timeout,300.0,0.858152,0.297877,305.769133,16,9,3,735,245,,,"{""bcp2"": 13, ""bcp1"": 1, ""reloc"": 1, ""cbsh2_rtc_bp"": 1}",,
+empty-48-48-random-22_agents400.yaml,large,layered_dynamic,selector,1,,1.4901536591351032,0.142679,0.0,0.0,0,400,0,0,1,16927,88,{},,
+Boston_0_256-even-8_agents140.yaml,test,pid_plus,selector,1,,21.68619430065155,0.013211,0.793903,20.834458,1,1,0,0,140,32844,514,"{""bcp2"": 1}",,whole
+den312d-even-10_agents20.yaml,test,layered_dynamic,selector,1,,0.07004939392209053,0.010794,0.0,0.0,0,20,0,0,1,1209,117,{},,
+w_woundedcoast-random-16_agents40.yaml,test,standley_avoid,selector,1,,3.445867460221052,0.018543,0.301662,1.711159,12,40,34,91,12,18433,821,"{""bcp2"": 12}",22,
+ht_mansion_n-random-19_agents30.yaml,test,standley_avoid,selector,1,,0.1695806384086609,0.008976,0.0,0.0,0,30,14,14,1,3338,206,{},14,
+Boston_0_256-even-11_agents60.yaml,test,pid_plus,selector,1,,1.247557159513235,0.010892,0.666368,0.545534,1,1,0,0,60,14141,488,"{""bcp2"": 1}",,whole
+brc202d-even-13_agents80.yaml,test,standley_avoid,selector,1,,80.50137484818697,0.025317,3.149874,72.271688,56,80,76,1355,57,39944,990,"{""bcp2"": 55, ""bcp1"": 1}",20,
+random-64-64-10-random-11_agents450.yaml,large,pid_runtime,selector,0,timeout,300.0,0.996663,0.165585,299.020971,1,1,0,0,450,,,"{""lazycbs"": 1}",,
+warehouse-10-20-10-2-2-even-21_agents120.yaml,test,pid_runtime,selector,1,,4.832870550453663,0.953477,0.186851,3.73985,2,3,1,119,119,12761,215,"{""bcp2"": 2}",,
+random-64-64-20-random-25_agents300.yaml,large,standley_avoid,selector,0,timeout,300.0,0.004484,1.182659,291.876456,177,300,195,2570,117,,,"{""reloc"": 112, ""cbsh2_rtc_chbp"": 8, ""bcp2"": 36, ""bcp1"": 8, ""cbsh2_rtc_bp"": 13}",18,
+ht_chantry-even-9_agents80.yaml,test,pid_paths,selector,1,,6.837685566395521,0.695638,0.217422,6.405417,13,10,4,293,77,7866,203,"{""bcp2"": 8, ""reloc"": 1, ""bcp1"": 4}",,
+w_woundedcoast-random-9_agents80.yaml,test,standley_avoid,selector,1,,37.24408831074834,0.017913,1.334061,31.234752,37,80,88,543,38,34659,880,"{""bcp2"": 37}",51,
+random-32-32-20-even-11_agents70.yaml,test,layered_dynamic,selector,1,,0.16683192923665047,0.012885,0.0,0.0,0,70,0,0,1,2153,91,{},,
+brc202d-random-2_agents30.yaml,test,pid_runtime,selector,1,,6.167104862630367,5.159913,0.343559,1.143475,4,7,1,22,22,13186,868,"{""bcp2"": 4}",,
+warehouse-10-20-10-2-2-random-5_agents10.yaml,test,pid_plus,selector,1,,0.5009768158197403,0.008029,0.424709,0.050234,1,1,0,0,10,1231,194,"{""bcp2"": 1}",,whole
+Berlin_1_256-even-23_agents450.yaml,large,pid_avoid,selector,0,timeout,300.0,6.938524,2.613653,308.362539,31,25,2,843,327,,,"{""bcp2"": 30, ""bcp1"": 1}",,
+empty-48-48-even-8_agents120.yaml,test,pid_plus,selector,1,,0.6982021071016788,0.00926,0.554387,0.101993,1,1,0,0,120,3777,67,"{""bcp2"": 1}",,whole
+Berlin_1_256-random-22_agents180.yaml,test,layered_dynamic,selector,1,,3.9588480591773987,1.029823,0.0,0.0,0,180,0,0,1,33934,387,{},,
+warehouse-10-20-10-2-2-random-15_agents120.yaml,test,pid_plus,selector,1,,1.0703481063246727,0.0104,0.624542,0.40856,1,1,0,0,120,9935,204,"{""bcp2"": 1}",,whole
+random-64-64-10-even-20_agents100.yaml,test,pid_avoid,selector,1,,227.33439650386572,0.751692,0.174714,227.176708,17,10,5,433,99,5095,108,"{""bcp2"": 5, ""reloc"": 6, ""bcp1"": 2, ""cbsh2_rtc_chbp"": 4}",,
+w_woundedcoast-random-7_agents40.yaml,test,layered_dynamic,selector,1,,1.351689986884594,0.157927,0.0,0.0,0,40,0,0,1,19136,946,{},,
+warehouse-20-40-10-2-2-even-25_agents350.yaml,test,pid_avoid,selector,1,,55.05129521712661,7.901213,3.747629,48.150225,27,14,5,1728,350,80031,461,"{""bcp2"": 23, ""bcp1"": 3, ""cbsh2_rtc_chbp"": 1}",,
+warehouse-20-40-10-2-2-random-4_agents50.yaml,test,layered_dynamic,selector,1,,0.8590590208768845,0.242177,0.0,0.0,0,50,0,0,1,9709,470,{},,
+empty-32-32-random-13_agents100.yaml,test,pid_plus,selector,1,,0.8777205236256123,0.007051,0.533586,0.288784,1,1,0,0,100,2093,45,"{""lazycbs"": 1}",,whole
+Berlin_1_256-even-21_agents30.yaml,test,pid_plus,selector,1,,1.4288217350840569,0.016637,0.696156,0.150069,1,1,0,0,30,7498,474,"{""bcp2"": 1}",,whole
+random-32-32-10-random-17_agents300.yaml,large,pid_avoid,selector,0,timeout,300.0,0.933965,0.068339,308.686956,9,9,0,0,67,,,"{""bcp2"": 5, ""cbsh2_rtc_chbp"": 1, ""reloc"": 2, ""lazycbs"": 1}",,
+Boston_0_256-even-13_agents30.yaml,test,layered_dynamic,selector,1,,0.6129349693655968,0.182234,0.0,0.0,0,30,0,0,1,5808,461,{},,
+random-32-32-10-even-15_agents70.yaml,test,layered_dynamic,selector,1,,0.19806981459259987,0.012737,0.004237,0.049683,1,69,0,0,2,1901,50,"{""reloc"": 1}",,
+warehouse-20-40-10-2-2-even-2_agents50.yaml,test,pid_plus,selector,1,,1.0248443000018597,0.012724,0.736485,0.249707,1,1,0,0,50,11150,455,"{""bcp2"": 1}",,whole
+lak303d-even-16_agents30.yaml,test,pid_paths,selector,1,,2.6984815634787083,2.053084,0.155554,0.772463,8,7,2,34,17,8022,519,"{""bcp1"": 4, ""bcp2"": 4}",,
+ht_chantry-random-18_agents100.yaml,test,standley_avoid,selector,1,,17.645813316106796,0.005022,0.919234,13.728914,64,100,135,1508,64,9681,188,"{""reloc"": 20, ""bcp1"": 7, ""bcp2"": 37}",71,
+maze-128-128-10-random-16_agents10.yaml,test,layered_dynamic,selector,1,,0.1339135468006134,0.024564,0.0,0.0,0,10,0,0,1,1567,295,{},,
+warehouse-20-40-10-2-1-random-16_agents90.yaml,test,pid_plus,selector,1,,0.9314029142260551,0.008317,0.615085,0.278925,1,1,0,0,90,14330,344,"{""bcp2"": 1}",,whole
+warehouse-20-40-10-2-1-even-8_agents400.yaml,large,standley_avoid,selector,0,timeout,300.0,0.011242,3.290903,273.882333,150,400,268,3771,126,,,"{""bcp1"": 61, ""reloc"": 11, ""bcp2"": 78}",118,
+lak303d-random-8_agents20.yaml,test,pid_plus,selector,1,,0.6494280360639095,0.014585,0.530619,0.083255,1,1,0,0,20,3556,314,"{""bcp2"": 1}",,whole
+random-32-32-20-even-10_agents60.yaml,test,pid_plus,selector,1,,0.7766677588224411,0.004299,0.489478,0.26129,1,1,0,0,60,1454,50,"{""bcp2"": 1}",,whole
+Paris_1_256-even-12_agents180.yaml,test,pid_plus,selector,1,,3.5924376621842384,0.016001,1.030533,2.488893,1,1,0,0,180,47711,553,"{""bcp2"": 1}",,whole
+room-64-64-8-random-7_agents10.yaml,test,pid_plus,selector,1,,0.5907152518630028,0.009099,0.503073,0.06079,1,1,0,0,10,807,130,"{""bcp2"": 1}",,whole
+random-32-32-20-even-16_agents30.yaml,test,pid_plus,selector,1,,0.581353735178709,0.003938,0.494106,0.068508,1,1,0,0,30,788,52,"{""bcp2"": 1}",,whole
+warehouse-10-20-10-2-2-random-13_agents80.yaml,test,standley_avoid,selector,1,,8.722473718225956,0.009733,0.093156,7.835341,11,80,40,80,12,7908,206,"{""reloc"": 7, ""bcp1"": 1, ""bcp2"": 3}",29,
+warehouse-20-40-10-2-1-random-25_agents10.yaml,test,layered_dynamic,selector,1,,0.11899863928556442,0.033275,0.0,0.0,0,10,0,0,1,2197,296,{},,
+room-64-64-16-even-13_agents30.yaml,test,layered_dynamic,selector,1,,0.1837160438299179,0.017167,0.0,0.0,0,30,0,0,1,2508,194,{},,
+empty-48-48-random-21_agents40.yaml,test,layered_dynamic,selector,1,,0.07965241745114326,0.01675,0.0,0.0,0,40,0,0,1,1068,78,{},,
+warehouse-20-40-10-2-1-even-7_agents20.yaml,test,pid_paths,selector,1,,2.9026027396321297,2.0551,0.105073,0.991478,7,6,2,19,10,3646,357,"{""reloc"": 1, ""bcp1"": 2, ""bcp2"": 4}",,
+warehouse-10-20-10-2-1-random-21_agents160.yaml,test,pid_plus,selector,1,,62.0432802811265,0.006969,0.552635,61.451152,1,1,0,0,160,13369,183,"{""bcp2"": 1}",,whole
+ost003d-random-20_agents80.yaml,test,pid_plus,selector,1,,10.397136323153973,1.485265,0.236631,8.982011,11,9,4,296,77,12678,355,"{""bcp2"": 7, ""bcp1"": 4}",,decomposition
+Paris_1_256-random-9_agents20.yaml,test,pid_plus,selector,1,,0.7681691572070122,0.016134,0.61234,0.122663,1,1,0,0,20,3447,371,"{""bcp2"": 1}",,whole
+random-32-32-20-random-13_agents100.yaml,test,layered_dynamic,selector,1,,0.3005640096962452,0.016237,0.004146,0.045859,1,99,0,0,2,3056,80,"{""reloc"": 1}",,
+warehouse-20-40-10-2-2-random-23_agents30.yaml,test,pid_plus,selector,1,,0.839566245675087,0.01249,0.661652,0.146675,1,1,0,0,30,5268,416,"{""bcp2"": 1}",,whole
+brc202d-even-13_agents120.yaml,test,pid_plus,selector,1,,9.66785753890872,0.018554,0.872966,8.70436,1,1,0,0,120,61054,1004,"{""bcp2"": 1}",,whole
+warehouse-20-40-10-2-1-even-25_agents160.yaml,test,pid_plus,selector,1,,3.0814051143825054,0.010383,0.728789,2.29866,1,1,0,0,160,33222,418,"{""bcp2"": 1}",,whole
+room-64-64-8-random-2_agents20.yaml,test,pid_race,selector,1,,0.6098663695156574,0.005116,0.524368,0.067246,1,1,0,0,20,1175,103,"{""bcp2"": 1}",,whole
+warehouse-20-40-10-2-1-random-4_agents30.yaml,test,standley_avoid,selector,1,,0.0754450336098671,0.009225,0.0,0.0,0,30,2,2,1,5367,358,{},2,
+warehouse-10-20-10-2-1-random-16_agents90.yaml,test,layered_dynamic,selector,1,,1.3511101938784122,0.059453,0.0,0.0,0,90,0,0,1,8916,194,{},,
+brc202d-random-18_agents200.yaml,test,pid_race,selector,1,,154.76975774765015,0.014187,1.04758,153.620373,1,1,0,0,200,83515,1121,"{""bcp2"": 1}",,whole
+Paris_1_256-even-19_agents180.yaml,test,pid_avoid,selector,1,,10.632713809609413,4.968616,1.348223,5.768901,15,15,5,631,170,43898,524,"{""bcp2"": 15}",1,
+empty-32-32-even-5_agents70.yaml,test,pid_plus,selector,1,,0.6819883175194263,0.005985,0.545937,0.107775,1,1,0,0,70,1523,48,"{""bcp2"": 1}",,whole
+warehouse-10-20-10-2-1-even-25_agents120.yaml,test,layered_dynamic,selector,1,,1.3572138659656048,0.107465,0.0,0.0,0,120,0,0,1,12418,194,{},,
+random-32-32-10-even-14_agents70.yaml,test,pid_plus,selector,1,,0.8097998909652233,0.005619,0.548197,0.239318,1,1,0,0,70,1646,51,"{""bcp2"": 1}",,whole
+ht_chantry-even-11_agents450.yaml,large,standley_avoid,selector,0,timeout,300.0,0.00739,1.566947,284.294898,179,450,211,1015,29,,,"{""reloc"": 80, ""bcp1"": 42, ""bcp2"": 57}",32,
+Paris_1_256-even-25_agents250.yaml,test,standley_avoid,selector,0,timeout,300.0,0.014765,0.228234,298.078496,11,250,15,36,6,,,"{""bcp2"": 4, ""bcp1"": 7}",4,
+Paris_1_256-even-3_agents40.yaml,test,pid_plus,selector,1,,0.9750159755349159,0.012337,0.727777,0.212347,1,1,0,0,40,8890,525,"{""bcp2"": 1}",,whole
+Boston_0_256-even-19_agents80.yaml,test,pid_plus,selector,1,,3.3804344683885574,0.017402,0.827685,2.482933,1,1,0,0,80,19121,460,"{""bcp2"": 1}",,whole
+w_woundedcoast-even-22_agents90.yaml,test,pid_plus,selector,1,,3.5067065358161926,0.019319,0.794328,2.636728,1,1,0,0,90,46462,1027,"{""bcp2"": 1}",,whole
+empty-32-32-random-21_agents60.yaml,test,pid_plus,selector,1,,0.6294264793395996,0.006451,0.511004,0.093082,1,1,0,0,60,1478,50,"{""bcp2"": 1}",,whole
+den520d-random-9_agents80.yaml,test,pid_plus,selector,1,,1.109487421810627,0.013258,0.68701,0.384884,1,1,0,0,80,11889,359,"{""bcp2"": 1}",,whole
+ht_chantry-random-18_agents20.yaml,test,standley_avoid,selector,1,,0.6444484405219555,0.005454,0.02432,0.467454,3,20,11,15,3,2253,161,"{""reloc"": 2, ""bcp1"": 1}",8,
+Berlin_1_256-random-9_agents60.yaml,test,pid_plus,selector,1,,1.086631879210472,0.016697,0.741382,0.305609,1,1,0,0,60,11998,395,"{""bcp2"": 1}",,whole
+empty-48-48-random-6_agents200.yaml,test,standley_avoid,selector,0,timeout,300.0,0.010061,1.013402,298.412042,118,200,291,5135,117,,,"{""reloc"": 47, ""bcp2"": 39, ""cbsh2_rtc_bp"": 8, ""cbsh2_rtc_chbp"": 7, ""lazycbs"": 17}",173,
+warehouse-20-40-10-2-2-even-14_agents40.yaml,test,pid_plus,selector,1,,0.9600200094282627,0.01468,0.714921,0.206172,1,1,0,0,40,8957,450,"{""bcp2"": 1}",,whole
+room-32-32-4-even-1_agents10.yaml,test,layered_dynamic,selector,1,,0.020545952022075653,0.007984,0.0,0.0,0,10,0,0,1,256,46,{},,
+orz900d-random-16_agents10.yaml,test,pid_race,selector,1,,1.1745364181697369,0.040083,0.748449,0.362578,1,1,0,0,10,15934,2980,"{""bcp2"": 1}",,whole
+brc202d-even-13_agents80.yaml,test,layered_dynamic,selector,1,,3.985755704343319,0.397675,0.0,0.0,0,80,0,0,1,41696,990,{},,
+warehouse-10-20-10-2-2-even-3_agents160.yaml,test,standley_avoid,selector,1,,247.50729870051146,0.006861,0.633859,242.872235,49,160,152,871,50,15896,219,"{""reloc"": 15, ""bcp1"": 12, ""bcp2"": 19, ""cbsh2_rtc_bp"": 3}",103,
+warehouse-20-40-10-2-2-random-19_agents500.yaml,large,pid_avoid,selector,0,timeout,300.0,7.091939,3.077757,306.21791,24,13,4,1980,498,,,"{""bcp2"": 19, ""bcp1"": 3, ""cbsh2_rtc_chbp"": 2}",,
+empty-32-32-even-24_agents120.yaml,test,layered_dynamic,selector,1,,0.19757096096873283,0.02736,0.0,0.0,0,120,0,0,1,2687,48,{},,
+den312d-even-17_agents50.yaml,test,standley_avoid,selector,1,,3.2787706591188908,0.004374,0.192567,2.306557,27,50,61,368,28,2697,127,"{""reloc"": 11, ""bcp2"": 15, ""bcp1"": 1}",34,
+empty-48-48-even-4_agents80.yaml,test,pid_plus,selector,1,,0.670289684087038,0.007718,0.52812,0.105448,1,1,0,0,80,2682,79,"{""bcp2"": 1}",,whole
+warehouse-20-40-10-2-2-random-3_agents180.yaml,test,pid_paths,selector,1,,9.085952796041965,4.848833,1.250237,4.819599,17,11,4,705,177,33291,408,"{""bcp2"": 16, ""bcp1"": 1}",,
+ost003d-even-10_agents60.yaml,test,layered_dynamic,selector,1,,0.9576848968863487,0.088964,0.0,0.0,0,60,0,0,1,13272,389,{},,
+warehouse-10-20-10-2-1-even-5_agents20.yaml,test,layered_dynamic,selector,1,,0.07868190482258797,0.016693,0.0,0.0,0,20,0,0,1,1580,195,{},,
+den520d-random-5_agents50.yaml,test,standley_avoid,selector,1,,0.761113278567791,0.010019,0.043943,0.15004,3,50,20,26,4,8039,357,"{""bcp1"": 1, ""bcp2"": 2}",17,
+random-64-64-10-even-16_agents70.yaml,test,pid_race,selector,1,,0.6546966023743153,0.004666,0.52689,0.096955,1,1,0,0,70,3619,104,"{""bcp2"": 1}",,whole
+empty-32-32-even-19_agents30.yaml,test,pid_plus,selector,1,,0.5677445270121098,0.007589,0.502953,0.042419,1,1,0,0,30,751,44,"{""bcp2"": 1}",,whole
+ost003d-random-19_agents140.yaml,test,layered_dynamic,selector,1,,1.679018009454012,0.20188,0.0,0.0,0,140,0,0,1,23226,391,{},,
+warehouse-20-40-10-2-1-even-7_agents70.yaml,test,pid_runtime,selector,1,,2.115895550698042,1.814747,0.231236,0.200728,1,3,0,0,68,12809,408,"{""bcp2"": 1}",,
+maze-128-128-10-random-8_agents500.yaml,large,layered_dynamic,selector,1,,36.120618518441916,0.895144,0.0,0.0,0,500,0,0,1,110098,521,{},,
+random-32-32-10-even-20_agents30.yaml,test,standley_avoid,selector,1,,1.1433173418045044,0.005901,0.026555,0.878442,6,30,20,41,7,772,53,"{""reloc"": 6}",14,
+ht_mansion_n-random-10_agents90.yaml,test,layered_dynamic,selector,1,,0.6529992260038853,0.092121,0.0,0.0,0,90,0,0,1,9571,220,{},,
+brc202d-random-12_agents30.yaml,test,pid_plus,selector,1,,1.0745036341249943,0.016452,0.664459,0.366408,1,1,0,0,30,11971,864,"{""bcp2"": 1}",,whole
+Berlin_1_256-random-15_agents40.yaml,test,pid_plus,selector,1,,0.9857823252677917,0.017318,0.720738,0.227,1,1,0,0,40,7631,355,"{""bcp2"": 1}",,whole
+warehouse-10-20-10-2-1-even-17_agents250.yaml,large,standley_avoid,selector,0,timeout,300.0,0.006808,1.716792,290.735492,150,250,202,4625,143,,,"{""reloc"": 57, ""bcp1"": 16, ""cbsh2_rtc_chbp"": 5, ""bcp2"": 56, ""cbsh2_rtc_bp"": 16}",52,
+random-32-32-10-random-25_agents20.yaml,test,layered_dynamic,selector,1,,0.03407862037420273,0.009965,0.0,0.0,0,20,0,0,1,420,42,{},,
+room-64-64-8-random-22_agents500.yaml,large,standley_avoid,selector,0,timeout,300.0,0.007164,0.728156,291.049289,142,500,142,482,9,,,"{""reloc"": 118, ""bcp1"": 7, ""bcp2"": 8, ""cbsh2_rtc_chbp"": 4, ""lazycbs"": 1, ""cbsh2_rtc_bp"": 4}",,
+random-64-64-20-random-2_agents180.yaml,test,standley_avoid,selector,1,,182.9541664235294,0.028316,1.399642,174.741776,147,180,282,7234,148,8076,99,"{""reloc"": 55, ""bcp1"": 5, ""bcp2"": 79, ""cbsh2_rtc_bp"": 2, ""cbsh2_rtc_chbp"": 6}",135,
+ost003d-even-2_agents120.yaml,test,layered_dynamic,selector,1,,2.423746559768915,0.174709,0.0,0.0,0,120,0,0,1,25025,405,{},,
+maze-32-32-2-even-24_agents30.yaml,test,standley_avoid,selector,1,,68.99411591887474,0.003631,0.124681,68.263134,29,30,30,243,30,1875,107,"{""reloc"": 12, ""cbsh2_rtc"": 3, ""cbsh2_rtc_bp"": 3, ""lazycbs"": 1, ""cbsh2_rtc_chbp"": 2, ""cbsh2_rtc_ch"": 1, ""bcp2"": 7}",1,
