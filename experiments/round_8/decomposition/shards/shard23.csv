@@ -282,3 +282,8 @@ random-64-64-10-even-16_agents70.yaml,test,whole,selector,1,,0.09571165085169674
 ht_mansion_n-even-21_agents350.yaml,large,layered,selector,1,,2.222794085275382,0.376092,0.0,0.0,0,350,0,0,1,268383,2838,{},,
 random-64-64-10-even-16_agents70.yaml,test,pid_karger,selector,0,killed,300.0,0.755556,0.029697,0.626071,1,6,0,0,65,,,"{""bcp2"": 1}",,
 random-32-32-10-even-2_agents10.yaml,test,layered,selector,1,,0.012839097063988447,0.005705,0.0,0.0,0,10,0,0,1,236,58,{},,
+Paris_1_256-random-24_agents300.yaml,test,standley,selector,0,timeout,300.0,0.016302,17.640044,266.779967,268,300,268,15644,259,,,"{""bcp2"": 245, ""bcp1"": 21, ""cbsh2_rtc_chbp"": 2}",,
+lak303d-random-16_agents80.yaml,test,pid,selector,1,,9.30303718149662,0.802916,0.298618,9.147899,10,7,4,290,77,14112,454,"{""bcp1"": 2, ""bcp2"": 6, ""reloc"": 2}",,
+ht_chantry-random-13_agents120.yaml,test,pid,selector,1,,10.460739262402058,0.277218,0.239165,11.199315,13,9,3,351,118,12231,202,"{""bcp2"": 11, ""bcp1"": 1, ""reloc"": 1}",,
+Paris_1_256-even-8_agents300.yaml,large,pid,selector,0,timeout,300.0,4.629697,3.063332,300.500591,34,22,7,1892,281,,,"{""bcp2"": 30, ""bcp1"": 4}",,
+random-64-64-10-even-16_agents70.yaml,test,pid_karger,selector,1,,0.7030780613422394,0.31789,0.06603,0.247922,3,6,2,133,67,3619,104,"{""bcp2"": 3}",,

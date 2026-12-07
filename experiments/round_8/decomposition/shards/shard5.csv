@@ -283,3 +283,4 @@ warehouse-10-20-10-2-1-even-19_agents200.yaml,test,standley,selector,0,timeout,3
 lak303d-random-20_agents30.yaml,test,standley,selector,1,,2.6051118411123753,0.010852,0.297305,1.851369,21,30,21,137,22,4591,503,"{""reloc"": 3, ""bcp1"": 8, ""bcp2"": 10}",,
 warehouse-20-40-10-2-1-random-1_agents300.yaml,large,layered_parallel,selector,1,,2.060213305056095,0.776983,0.0,0.0,0,300,0,0,1,101180,1319,{},,
 warehouse-20-40-10-2-1-even-7_agents70.yaml,test,pid_karger,selector,1,,2.269164737313986,1.368631,0.214161,0.594893,3,11,2,123,62,12809,408,"{""bcp2"": 3}",,
+maze-128-128-1-random-19_agents400.yaml,large,pid,selector,0,killed,300.0,0.857309,0.783216,1991.643414,29,29,0,0,161,,,"{""cbsh2_rtc_chbp"": 17, ""bcp2"": 6, ""bcp1"": 3, ""lazycbs"": 1, ""cbsh2_rtc_ch"": 2}",,

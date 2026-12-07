@@ -167,3 +167,5 @@ ht_mansion_n-random-14_agents10.yaml,test,pid_race,selector,1,,0.500325851142406
 den312d-random-5_agents40.yaml,test,pid_plus,selector,1,,0.5576596595346928,0.005323,0.40864,0.104113,1,1,0,0,40,2090,105,"{""bcp2"": 1}",,whole
 empty-48-48-even-5_agents180.yaml,test,layered_dynamic,selector,1,,0.5172761790454388,0.073841,0.0,0.0,0,180,0,0,1,6454,79,{},,
 orz900d-random-16_agents10.yaml,test,layered_dynamic,selector,1,,0.854666855186224,0.180101,0.0,0.0,0,10,0,0,1,15934,2980,{},,
+random-32-32-10-random-15_agents350.yaml,large,pid_plus,selector,0,killed,300.0,0.0,0.0,0.0,0,,0,0,1,,,{},,
+maze-128-128-10-random-16_agents500.yaml,large,pid_paths,selector,0,killed,300.0,3.486184,0.854486,1233.750381,25,26,0,0,100,,,"{""bcp1"": 18, ""bcp2"": 6, ""cbsh2_rtc_bp"": 1}",,

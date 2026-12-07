@@ -167,3 +167,4 @@ Paris_1_256-even-25_agents70.yaml,test,standley_avoid,selector,1,,1.502861447632
 random-64-64-20-random-10_agents60.yaml,test,pid_plus,selector,1,,0.4608905613422394,0.009494,0.32999,0.079957,1,1,0,0,60,2764,88,"{""bcp2"": 1}",,whole
 den520d-even-3_agents60.yaml,test,layered_dynamic,selector,1,,1.304647196084261,0.22117,0.0,0.0,0,60,0,0,1,12698,391,{},,
 Berlin_1_256-random-4_agents50.yaml,test,standley_avoid,selector,1,,0.5615069158375263,0.014062,0.0,0.0,0,50,18,18,1,9213,344,{},18,
+maze-128-128-1-random-19_agents400.yaml,large,pid_plus,selector,0,timeout,300.0,0.0,0.0,0.0,0,,0,0,1,,,{},,

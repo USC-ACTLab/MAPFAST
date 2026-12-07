@@ -16,15 +16,19 @@ runs/
 # GNN graphs (tools/build_graphs.py): large, and rebuilt from the datasets
 graphs*.pkl
 
-# MAPFAST-GNN sweeps (models/train_gnn.py): keep select's rankings and figures (summary*.md, sweep*.png) and each
-# configuration's results.json; leave out the weights, the per-fold outputs, the configurations' test picks (the
-# selected ones are archived in each round's predictions/) and the Slurm logs
-experiments/**/gnn_sweep/**/model.pt
+# MAPFAST-GNN runs (models/train_gnn.py): keep select's rankings and figures (summary*.md, sweep*.png), each
+# configuration's results.json and (outside sweeps, for rescoring) its fold outputs; leave out the weights (up to
+# 135 MB a fold), the sweeps' fold outputs and test picks (the selected ones are archived in each round's
+# predictions/) and the Slurm logs
+experiments/**/model.pt
+experiments/**/fold*of*.pt
 experiments/**/gnn_sweep/**/fold*of*.npz
 experiments/**/gnn_sweep/**/predictions.json
 experiments/**/gnn_sweep/**/*.out
 experiments/**/gnn_sweep/**/*.err
 
+# decomposition solver scratch (tools/decompose.py): sub-instance files left by killed runs
+experiments/**/tmp*/
 
 experiments/*/logs/
 typesafe_key.txt

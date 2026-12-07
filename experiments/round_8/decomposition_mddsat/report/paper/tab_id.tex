@@ -1,0 +1,14 @@
+\begin{tabular}{@{}lccccccccc@{}}
+\toprule
+Method & Success $\uparrow$ & Runtime (s) $\downarrow$ & CPU (s) $\downarrow$ & Speedup [95\% CI] $\uparrow$ & SoC ratio $\downarrow$ & Makespan ratio $\downarrow$ & Max sub-inst.\ $\downarrow$ & \# Sub-inst. & Recomp.\ $\downarrow$ \\
+\midrule
+Best single solver & 0.75 & 87.0 & 87.0 & 1.00 [1.00, 1.00] & \textbf{1.000} & -- & -- & -- & -- \\
+Parallel portfolio (10 solvers) & 0.75 & 85.6 & 855.9 & 1.02 [1.00, 1.04] & \textbf{1.000} & -- & -- & -- & -- \\
+No decomposition & 0.26 & 232.3 & 235.9 & 0.37 [0.32, 0.43] & 1.008 & 1.003 & -- & -- & -- \\
+ID~\cite{standley2010finding} & 0.23 & 239.8 & 242.3 & 0.36 [0.31, 0.42] & 1.006 & 1.003 & 12.1 & 145.5 & 230.4 \\
+ID, same-cost replan & 0.29 & 219.0 & 220.9 & 0.40 [0.34, 0.46] & 1.004 & 1.003 & 5.2 & 145.5 & 149.6 \\
+LayeredMAPF, dynamic & \textbf{0.92} & \textbf{30.4} & \textbf{30.7} & \textbf{2.86 [2.24, 3.86]} & 1.037 & 1.009 & \textbf{1.1} & 127.7 & \textbf{0.0} \\
+PID (ours) & 0.27 & 232.6 & 806.5 & 0.37 [0.32, 0.43] & 1.008 & 1.003 & 18.7 & 11.1 & 35.4 \\
+PID+ (ours) & 0.27 & 228.4 & 228.8 & 0.38 [0.32, 0.44] & 1.008 & \textbf{1.002} & 20.7 & 3.8 & 3.1 \\
+\bottomrule
+\end{tabular}

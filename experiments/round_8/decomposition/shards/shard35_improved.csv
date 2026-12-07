@@ -167,3 +167,4 @@ maze-128-128-10-even-6_agents20.yaml,test,pid_plus,selector,1,,0.504850864410400
 w_woundedcoast-random-6_agents60.yaml,test,standley_avoid,selector,1,,8.232631046324968,0.020397,0.622194,4.942859,26,60,59,237,27,24518,907,"{""bcp2"": 26}",33,
 random-32-32-10-random-12_agents120.yaml,test,layered_dynamic,selector,1,,0.22032985091209412,0.02271,0.0,0.0,0,120,0,0,1,3099,51,{},,
 random-64-64-10-random-20_agents350.yaml,large,layered_dynamic,selector,1,,1.4261508211493492,0.172395,0.0,0.0,0,350,0,0,1,18451,110,{},,
+maze-128-128-10-random-16_agents500.yaml,large,pid_avoid,selector,0,killed,300.0,1.15666,0.668718,1230.998596,25,26,0,0,100,,,"{""bcp1"": 18, ""bcp2"": 6, ""cbsh2_rtc_bp"": 1}",,

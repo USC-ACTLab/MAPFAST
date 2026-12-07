@@ -23,7 +23,7 @@ NOT_BEST_KNOWN = ('mapf_prioritized_sipp', 'ecbs')
 PAPER_METHODS = [('Best single solver', 'whole', 'bcp2'), ('Parallel portfolio (10 solvers)', 'whole', 'portfolio'),
 				 ('Selector', 'whole', 'selector'), ('No decomposition', 'single', 'selector'),
 				 ('Selector + random intermediate routing', 'routing', 'selector'), ('Selector + ID~\\cite{standley2010finding}', 'standley', 'selector'),
-				 ('Selector + ID, same-cost replan', 'standley_avoid', 'selector'),
+				 ('Best single solver + ID', 'standley', 'bcp2'), ('Selector + ID, same-cost replan', 'standley_avoid', 'selector'),
 				 ('Selector + LayeredMAPF~\\cite{yao2025layeredmapf}, static', 'layered', 'selector'),
 				 ('Selector + LayeredMAPF, dynamic', 'layered_dynamic', 'selector'),
 				 ('Selector + PID (ours)', 'pid', 'selector'), ('Selector + PID+ (ours)', 'pid_plus', 'selector')]
@@ -323,7 +323,7 @@ def paired_figure(rows, policy, out):
 
 def solved_figure(rows, policy, out):
 	'''Instances solved within each time budget, over every map and both sets (a cactus plot).'''
-	runs = [(label, select(rows, m, policy if p == 'selector' else p)) for m, p, label in MAIN if m in FIGURE_METHODS or p == 'bcp2']
+	runs = [(label, select(rows, m, policy if p == 'selector' else p)) for m, p, label in MAIN if m in FIGURE_METHODS and p != 'bcp2' or (m, p) == ('whole', 'bcp2')]
 	runs = [(label, run) for label, run in runs if run]
 	fig, ax = plt.subplots(figsize=(6, 4))
 	for (label, run), color, marker in zip(runs, (SERIES_1, SERIES_2, SERIES_3, SERIES_4, SERIES_5, SERIES_7, SERIES_8), 'osD^vPX'):
@@ -360,7 +360,7 @@ def groups_table(groups, out, repicked={}):
 
 def scaling_figure(rows, policy, out):
 	# PID too; colours of the other methods as in the other figures
-	runs = [(label, select(rows, m, policy if p == 'selector' else p)) for m, p, label in MAIN if m in FIGURE_METHODS + ('pid',) or p == 'bcp2']
+	runs = [(label, select(rows, m, policy if p == 'selector' else p)) for m, p, label in MAIN if m in FIGURE_METHODS + ('pid',) and p != 'bcp2' or (m, p) == ('whole', 'bcp2')]
 	runs = [(label, run, color, marker) for (label, run), color, marker
 			in zip(runs, [SERIES_1, SERIES_2, SERIES_3, SERIES_4, SERIES_5, SERIES_7, SERIES_6, SERIES_8], 'osD^vPhX') if run]
 	counts = sorted({agent_count(i) for _, run, _, _ in runs for i in run})

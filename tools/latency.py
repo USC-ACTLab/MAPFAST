@@ -75,9 +75,10 @@ def batch(names, loaded, device):
 	if ARGS.model in CNNS:
 		return (torch.cat(loaded).to(device),)
 	graphs = {'maps': {}, 'scenarios': {}, 'instances': {}}
+	# each instance loads its scenario only up to its own agent count, so a batch keys scenarios by instance
 	for name, (graph, scenario, instances) in zip(names, loaded):
-		graphs['maps'][map_name(name)], graphs['scenarios'][scen_name(name)] = graph, scenario
-		graphs['instances'].update(instances)
+		graphs['maps'][map_name(name)], graphs['scenarios'][name] = graph, scenario
+		graphs['instances'][name] = {**instances[name], 'scenario': name}
 	return inputs(names, graphs, device, None, gnn_config(ARGS)) + (len(names),)
 
 def measure(name):

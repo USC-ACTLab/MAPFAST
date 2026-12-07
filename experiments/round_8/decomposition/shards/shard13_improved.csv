@@ -168,3 +168,4 @@ warehouse-10-20-10-2-2-random-9_agents100.yaml,test,layered_dynamic,selector,1,,
 warehouse-10-20-10-2-1-even-17_agents20.yaml,test,layered_dynamic,selector,1,,0.0874292366206646,0.017684,0.0,0.0,0,20,0,0,1,1952,179,{},,
 random-64-64-10-even-11_agents70.yaml,test,pid_plus,selector,1,,0.5489627309143543,0.002804,0.322554,0.15891,1,1,0,0,70,3784,108,"{""bcp2"": 1}",,whole
 random-32-32-10-even-8_agents10.yaml,test,pid_plus,selector,1,,0.3923172503709793,0.004138,0.295513,0.074318,1,1,0,0,10,210,42,"{""bcp1"": 1}",,whole
+random-32-32-10-random-14_agents450.yaml,large,pid_race,selector,0,killed,300.0,0.0,0.0,0.0,0,,0,0,1,,,{},,

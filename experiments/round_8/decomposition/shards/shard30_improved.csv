@@ -167,3 +167,4 @@ empty-16-16-random-12_agents30.yaml,test,standley_avoid,selector,1,,2.2282605022
 empty-32-32-random-18_agents100.yaml,test,layered_dynamic,selector,1,,0.16591323539614677,0.017302,0.0,0.0,0,100,0,0,1,2413,50,{},,
 random-64-64-20-random-9_agents70.yaml,test,standley_avoid,selector,1,,4.361038312315941,0.008037,0.212114,3.14293,33,70,69,437,32,3329,81,"{""reloc"": 15, ""bcp2"": 18}",36,
 lak303d-random-17_agents300.yaml,large,pid_paths,selector,0,killed,300.0,1.049115,0.421543,288.241705,26,28,0,0,197,,,"{""bcp1"": 20, ""bcp2"": 5, ""reloc"": 1}",,
+lak303d-random-17_agents300.yaml,large,pid_paths,selector,0,timeout,300.0,1.129044,0.527217,304.64551,26,28,0,0,197,,,"{""bcp1"": 20, ""bcp2"": 5, ""reloc"": 1}",,

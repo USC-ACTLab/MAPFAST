@@ -282,3 +282,4 @@ empty-48-48-even-5_agents180.yaml,test,layered,selector,1,,0.2612648457288742,0.
 ht_mansion_n-random-2_agents90.yaml,test,standley,selector,1,,15.481835663318634,0.007892,1.282504,12.32964,79,90,79,2018,80,9211,266,"{""reloc"": 17, ""bcp1"": 6, ""bcp2"": 56}",,
 empty-48-48-random-22_agents400.yaml,large,whole,selector,0,timeout,300.07943650335073,,0.07943650335073471,,1,1,,,400,,,"{""lazycbs"": 1}",,
 random-32-32-20-random-10_agents30.yaml,test,standley,selector,1,,1.5577428489923477,0.005557,0.102564,1.082527,24,30,24,233,25,646,45,"{""reloc"": 16, ""cbsh2_rtc_ch"": 1, ""bcp2"": 7}",,
+ht_chantry-random-11_agents450.yaml,large,pid,selector,0,killed,300.0,0.700613,0.702473,455.7551,18,18,0,0,161,,,"{""bcp2"": 8, ""bcp1"": 9, ""reloc"": 1}",,

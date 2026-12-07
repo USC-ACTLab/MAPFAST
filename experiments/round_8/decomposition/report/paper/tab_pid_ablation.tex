@@ -5,19 +5,20 @@ Variant & Success $\uparrow$ & Runtime (s) $\downarrow$ & Recomp. $\downarrow$ \
 Full (ours, PID+) & \textbf{0.75} & 85.5 & \textbf{0.9} \\
 \midrule
 \multicolumn{4}{@{}l}{\emph{Partitioning}} \\
-\quad Max-modularity & 0.62 & 125.8 & 228.8 \\
-\quad Iterative min-cut (Stoer--Wagner) & 0.65 & 114.1 & 99.8 \\
-\quad Iterative min-cut (Karger) & 0.62 & 120.1 & 93.7 \\
-\quad Connected components only & 0.63 & 119.1 & 18.1 \\
+\quad Max-modularity & 0.72 & 96.5 & 280.5 \\
+\quad Iterative min-cut (Stoer--Wagner) & 0.71 & 95.7 & 107.1 \\
+\quad Iterative min-cut (Karger) & 0.71 & 95.7 & 107.6 \\
+\quad Connected components only & 0.74 & 88.0 & 19.9 \\
 \quad Runtime-aware cuts & 0.74 & 88.0 & 23.9 \\
 \multicolumn{4}{@{}l}{\emph{Edge weights}} \\
-\quad $P_{npc}$ & 0.62 & 125.8 & 228.8 \\
-\quad Unweighted (ID-style) & 0.61 & 124.9 & 235.6 \\
-\quad Shared cells only & 0.65 & 112.3 & 7.9 \\
+\quad $P_{npc}$ & 0.72 & 96.5 & 280.5 \\
+\quad Regression-corrected $P_{npc}$ & 0.71 & 96.4 & 232.0 \\
+\quad Unweighted (ID-style) & 0.71 & 98.0 & 262.2 \\
+\quad Shared cells only & \textbf{0.75} & 86.4 & 9.7 \\
 \multicolumn{4}{@{}l}{\emph{Collision resolution}} \\
 \quad Same-cost replan, then merge & 0.72 & 96.6 & 266.4 \\
-\quad Randomized restart & 0.60 & 130.1 & 322.2 \\
-\quad Merge only & 0.62 & 125.8 & 228.8 \\
+\quad Randomized restart & 0.71 & 98.7 & 359.8 \\
+\quad Merge only & 0.72 & 96.5 & 280.5 \\
 \multicolumn{4}{@{}l}{\emph{Search}} \\
 \quad Conflict-avoiding one-agent paths & 0.72 & 96.8 & 270.2 \\
 \quad Race against the whole instance & \textbf{0.75} & \textbf{85.3} & 2.1 \\
