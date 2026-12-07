@@ -204,23 +204,21 @@ New: solve an instance as groups of agents, each group by the selector's pick, m
 - **Improvements** (`round8.sh improve`): PID+ = PID with conflict-avoiding one-agent paths (least expected conflicts in the MDD), Standley's same-cost replanning of one-agent groups before merging, and a race against the selector's pick on the whole instance (one of the 12 cores; the first solution wins; the winner is recorded, since a whole-instance win is no win for decomposition). Ablations: each component, runtime-aware cuts (split while the selector's predicted time of the slowest group falls), calibrated probabilities (isotonic fit on the calibration). New baselines: Standley's full ID (same-cost replan), LayeredMAPF's dynamic mode for its one-agent sub-instances (space-time A*), and a parallel portfolio of all ten solvers (benchmarked minimum). The selector is also checked on PID's sub-instances against every solver (60 s).
 - **Calibration:** naive collision probability of pairs of PID's groups (up to 8 agents) against conflicts between 100 uniformly random solutions (rejection sampling), or 20 from CBSH2-RTC with the agents in random order.
 
-Results (final 2026-12-07, after `round8.sh finish` and `full`; `decomposition/report/`; whole-instance rows use benchmarked seconds, the methods live seconds, which ran a median 0.75× the benchmark's for the same solver):
+Results (2026-12-02, `decomposition/report/`; whole-instance rows use benchmarked seconds, the methods live seconds, which ran a median 0.75× the benchmark's for the same solver):
 
 | Method (test set, 1,647) | Success | Total min | SoC ratio | Largest group / agents |
 | --- | --- | --- | --- | --- |
-| Always bcp2 / portfolio / selector (benchmarked) | 1.00 | 348.7 / 287.1 / 328.8 | 1 | 80.2 |
-| Selector's pick, live (no decomposition) | 1.00 (1,641) | 309.1 | 1 | 80 |
-| ID / ID, same-cost replan | 0.89 / 0.90 | 1,642 / 1,377 | 1 | 52 / 27 |
-| PID / PID+ | 0.96 / 1.00 (1,640) | 756 / 314.9 | 1 | 71 / 80 |
-| LayeredMAPF static / dynamic | 1.00 | 28.9 / 51.4 | 1.62 / 1.05 | 1.2 |
-| Random intermediate routing | 0.93 | 782 | 3.02 | 75 |
+| Always bcp2 / portfolio / selector (benchmarked) | 1.00 | 348.7 / 287.1 / 327.9 | 1 | 80.2 |
+| ID / ID, same-cost replan | 0.78 / 0.90 | 2,360 / 1,377 | 1 | 52 / 27 |
+| PID / PID+ | 0.84 / 1.00 | 1,661 / 315.0 | 1 | 70 / 80 |
+| LayeredMAPF static / dynamic | 1.00 | 33.4 / 51.4 | 1.60 / 1.05 | 1.2 |
+| Random intermediate routing | 0.83 | 1,610 | 3.01 | 76 |
 
-- Large instances: only LayeredMAPF solves them (73.5% static, 71.5% dynamic); optimal methods ≤ 2 of 200.
-- PID+ = no decomposition: same speedup over bcp2 (1.03×) and solves as many (1,642 of 1,847); its race was won by the whole-instance solve on 1,625 of 1,642, decomposition 17.
-- Selector on 882 of PID's groups (60 s): accuracy 0.40 (full 5-network selector 0.43) vs always-bcp2 0.63, 2,859 / 2,822 s vs 2,280 s (oracle 1,990): it does not transfer to sub-instances.
-- Calibration (1,600 pairs): uniform-sampled pairs r = 0.95, MAE 0.05; solver-sampled r = 0.66, MAE 0.21; by family r 0.53 (city) – 0.85 (empty). Calibrated probabilities (`pid_corrected`) do not help: 0.71 vs 0.72 solved on the ablation instances.
-- MDD-SAT on every group (ablation instances): MDD-SAT alone 0.26, ID 0.23 / 0.29 (same-cost replan), PID+ 0.27, dynamic LayeredMAPF 0.92; bcp2 alone 0.75.
-- ECBS (w = 1.5) is partial (each method on ~870–930 of 1,847 instances; the tasks hit the 8 h limit): resubmit `round8.sh ecbs` to resume. Best single solver + ID (`round8.sh bcp2id`: ID with bcp2 on every group) not run yet.
+- Large instances: only LayeredMAPF solves them (73% static, 71% dynamic); optimal methods ≤ 2 of 200.
+- PID+'s race: the whole-instance solve won 1,625 of 1,642; decomposition 17 (largest group still most of the agents). PID+'s 4% gain over the selector is within the live/benchmark timing gap.
+- Selector on 882 of PID's groups (60 s): accuracy 0.40 vs always-bcp2 0.63, 2,859 s vs 2,280 s (oracle 1,990): it does not transfer to sub-instances.
+- Calibration (1,600 pairs): uniform-sampled pairs r = 0.95, MAE 0.05; solver-sampled r = 0.66, MAE 0.21; by family r 0.53 (city) – 0.85 (empty).
+- Not final: solver processes died from a signal on Dec 1, 07:00–11:30 (any node: 9–16% of PID, ID, routing and the old ablations' runs; excluding them PID solves 95.8% of test, ID 89.0%); orz900d's path counts overflowed before commit `2ed0d1fd7` (16 calibration pairs dropped, 2 shards stopped); ECBS never ran (pyyaml missing then); `pid_corrected` never ran (fit on 0 pairs). `round8.sh finish` (`run --retry`) redoes them and adds a live no-decomposition baseline (`single`); `round8.sh ecbs` reruns ECBS.
 
 ## Round 9: MAPFAST and MAPFASTER as released
 

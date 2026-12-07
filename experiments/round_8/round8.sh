@@ -10,7 +10,6 @@
 #   SELECTOR_JOB=<id> TASKS=0-9 bash experiments/round_8/round8.sh improved           # some improvement tasks again
 #   bash experiments/round_8/round8.sh finish    # killed runs again, calibrated PID, no-decomposition baseline, report
 #   bash experiments/round_8/round8.sh full      # GPU, ~2 x 3 h: the full 5-network selector, its picks of the groups
-#   bash experiments/round_8/round8.sh bcp2id    # ID with bcp2 on every group (Best single solver + ID)
 # Instances: the test split plus 200 unsolved instances of 250-500 agents. Calibration starts at once; the methods
 # (tools/decompose.py, run by tools/decomposition_experiment.py) wait for the selector; a last job merges and reports.
 set -eo pipefail
@@ -121,16 +120,6 @@ mddsat)
 		$EXPERIMENT run $M $COMMON --policy portfolio --methods whole --main none && \
 		$EXPERIMENT merge $M && python tools/decomposition_report.py $M --benchmark $RESULTS --policy reloc"
 	echo "mddsat: array $array (resubmit to resume)"
-	;;
-bcp2id)
-	# ID with bcp2 on every group (no selector): Selector + ID's 1,847 runs averaged 86 s, so ~2.2 h a shard; then the report
-	array=$(sbatch --parsable -J round8_bcp2id --array=0-19 -o "$LOGS/%x_%a.out" -e "$LOGS/%x_%a.err" --open-mode=append \
-		--nodes=1 --cpus-per-task=12 --mem=48G --time=6:00:00 \
-		--wrap "$setup && $EXPERIMENT run $OUT $COMMON --policy bcp2 --workers 12 --tag _bcp2id --methods standley \
-		--main standley --shard \$SLURM_ARRAY_TASK_ID --shards 20")
-	sbatch -J round8_report --dependency=afterany:$array -o "$LOGS/%x_%j.out" -e "$LOGS/%x_%j.err" --cpus-per-task=1 \
-		--mem=8G --time=1:00:00 $R/round8.sh report
-	echo "bcp2id: array $array (resubmit to resume)"
 	;;
 improve)
 	source pytorch.venvsource/bin/activate
